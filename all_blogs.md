@@ -1,6 +1,334 @@
 # ClickHouse Blogs
-Last updated: 2026-11-30 18:33:29 UTC
-Total blogs: 1059
+Last updated: 2026-12-02 01:26:17 UTC
+Total blogs: 1062
+
+---
+
+## ClickHouse release 26.11
+Published: 2026-12-01T15:03:06+00:00
+URL: https://clickhouse.com/blog/clickhouse-release-26-11
+
+---
+title: "ClickHouse release 26.11"
+date: "2026-12-01T15:03:06.046Z"
+author: "ClickHouse"
+category: "Engineering"
+excerpt: "ClickHouse 26.11 brings a fully static binary, Vortex support, a new default JOIN optimizer, faster aggregation, a Parquet columns cache, and INSERT ... RETURNING."
+---
+
+# ClickHouse release 26.11
+
+The release arrived before the turkey. The blog post took a little longer, but now that we’ve worked our way through the leftovers, it’s time to explore ClickHouse 26.11.
+
+<p>The ClickHouse 26.11 release contains 95 new features &#129383; 364 performance optimizations &#127805; and 932 bug fixes &#129507;.</p>
+
+This month, ClickHouse becomes a fully static binary and adds support for reading and writing Vortex files. The new default JOIN optimizer finds more efficient ways to join your tables, while improvements to the adaptive aggregator help speed up `GROUP BY` queries.
+
+We also extend the experimental columns cache to Parquet, cut unnecessary requests when reading Iceberg tables, and introduce `INSERT ... RETURNING` so you can inspect or summarise data as it’s ingested. There are new functions for working with arrays, JSON strings, and geographic data, plus quotas that let you limit resource use across queries using profile events.
+
+## New contributors
+
+<!-- Add the 26.11 new contributors. -->
+
+[Watch the release presentation](https://clickhouse.com/videos/clickhouse-release-26-11) or [view the slides](https://presentations.clickhouse.com/2026-release-26.11/).
+
+## A fully static binary
+
+### Contributed by Konstantin Bogdanov
+
+## Faster adaptive aggregator
+
+### Contributed by Nihal Miaji
+
+<!-- Section to be written by Zheguang Zhao. -->
+
+## New default JOIN optimizer
+
+### Contributed by Fisnik Kastrati
+
+## Columns cache for Parquet
+
+### Contributed by Alexey Milovidov
+
+## Reading and writing Vortex files
+
+### Contributed by Alexey Milovidov and Maksim Dergousov
+
+## Array permutations and combinations
+
+### Contributed by Michael Artemov
+
+## Functions for JSON strings
+
+### Contributed by Minh Vu and Rohit
+
+## New geo functions
+
+### Contributed by Pulkit Chauhan
+
+## Random ordering with SHUFFLE
+
+### Contributed by kaguya sama and koz9va
+
+## INSERT ... RETURNING
+
+### Contributed by Tyler Hannan and Alexey Milovidov
+
+## Quotas over profile events
+
+### Contributed by Alexey Milovidov
+
+## Fewer requests when reading Iceberg tables
+
+### Contributed by Groene AI, Alexey Milovidov, and Konstantin Vedernikov
+
+## Try it out
+
+<!-- Add the conclusion. -->
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3227-get-started-today-sign-up&utm_blogctaid=3227)
+
+---
+
+---
+
+## ClickHouse announcements at AWS re:Invent 2026
+Published: 2026-11-30T16:00:00+00:00
+URL: https://clickhouse.com/blog/aws-reinvent-2026
+
+---
+title: "ClickHouse announcements at AWS re:Invent 2026"
+date: "2026-12-01T02:55:49.787Z"
+author: "Alex Francoeur and Aditya Chidurala"
+category: "Product"
+excerpt: "At AWS re:Invent 2026, ClickHouse announces GA support for Amazon S3 Tables in ClickHouse Cloud, native Langfuse tracing for Strands Box, and private previews of Schema Advisor, cross-region replication, and outbound AWS PrivateLink connections."
+---
+
+# ClickHouse announcements at AWS re:Invent 2026
+
+AWS re:Invent is here, and this year ClickHouse is showing up with more to talk about than ever. Last week we [expanded our Strategic Collaboration Agreement with AWS](https://clickhouse.com/blog/clickhouse-expands-aws-strategic-collaboration-scale-unified-enterprise-ai-data-stack): a five-year, $1.5 billion-plus agreement to help enterprises build, observe and secure AI applications on Amazon Web Services (AWS), with deeper integrations across Amazon Bedrock, AgentCore and Amazon Quick. This week, we're backing that agreement up with a number of announcements.
+
+Here's everything we're announcing during the week of re:Invent, from co-innovation with AWS to the open data lake to the ecosystem around it. If you're in Las Vegas, come find us at Booth #706.
+
+## Co-innovation with AWS
+
+
+### ClickHouse joins the AWS Semantic Layer Partner Cohort
+
+AWS has selected ClickHouse as a launch partners in its Semantic Layer Partner Cohort, a program built around a common reason agents stall before production: nothing tells them what the business means by its terms, which sources to trust, or which rules apply. ClickHouse joins as an ISV partner, bringing real-time analytics with a semantic layer that agents can query in seconds.
+
+
+### Langfuse integrates natively with AWS Strands Box
+
+Langfuse already traces agents built with[ Strands Agents](https://langfuse.com/integrations/frameworks/strands-agents) and agents running on[ Amazon Bedrock AgentCore](https://langfuse.com/integrations/frameworks/amazon-agentcore). Now Strands Box ships with a native Langfuse telemetry target too. Add a few lines to `box.toml` and Box forwards your agent's OpenTelemetry traces to Langfuse, on your machine or on Amazon Bedrock AgentCore Runtime. The Langfuse credentials stay with Box, outside the agent process, so the agent never holds them. Every model call, tool call, and token count shows up in Langfuse, ready for evaluation and monitoring. If you're at re:Invent, two sessions go deeper: the [AIM278-S](https://registration.awsevents.com/flow/awsevents/reinvent2026/eventcatalog/page/eventcatalog?search=AIM278-S%20) breakout on open source agent observability with AgentCore and Langfuse, and the AWS-run [OPN304-R](https://registration.awsevents.com/flow/awsevents/reinvent2026/eventcatalog/page/eventcatalog?search=OPN304-R) hands-on workshop on Strands, OpenTelemetry and Langfuse.
+
+Get started with the [Strands Box integration docs](https://langfuse.com/integrations/frameworks/strands-box).
+
+![RIV blog 02-langfuse-strands-box.png](https://clickhouse.com/uploads/RIV_blog_02_langfuse_strands_box_37642326e7.png)
+
+### Data for Good Work: a ClickHouse, AWS and Langfuse hackathon
+
+We're launching Data for Good Work, a five-week online hackathon running from Jan 4 to Feb 5, 2027. The challenge is to build something that solves a real problem for people outside the tech industry: health, education, climate, food, public services, and more. Every project uses ClickHouse for real-time data, AWS to run it, and Langfuse to trace and evaluate its AI, with any LLM. Approved builders get AWS credits. The best project in each region (NAMER, LATAM, EMEA and APAC) wins a trip to its nearest AWS Summit to demo at the ClickHouse booth, and there are cash prizes and bonus prizes for Postgres, LibreChat and ClickStack too. Applications open Dec 1, so if you're at re:Invent, come find us.
+
+Apply on the[ Data for Good Work event page.](https://cerebralvalley.ai/e/goodwork-hackathon)
+
+
+## ClickHouse on the open data lake
+
+
+### Amazon S3 Tables support: generally available
+
+Support for Amazon S3 Tables is now generally available in ClickHouse Cloud, and AWS Glue Data Catalog support is available in open source ClickHouse. Through the DataLakeCatalog engine, ClickHouse can query Apache Iceberg tables registered in Glue and read from and write to Amazon S3 Tables using standard ClickHouse SQL.
+
+Teams can keep Glue as their central catalog and S3 as the source of truth, while using ClickHouse to prepare curated datasets for dashboards, downstream services, and AI applications. Because those datasets remain in Apache Iceberg, other compatible tools can continue to work with them. 
+
+We published a joint blog with AWS on [bringing high-performance analytics to your lakehouse with ClickHouse and Amazon S3 Tables](https://aws.amazon.com/blogs/storage/bring-high-performance-analytics-to-your-lakehouse-with-clickhouse-and-amazon-s3-tables/). To get started, see the [DataLakeCatalog engine docs](https://clickhouse.com/docs/engines/database-engines/datalakecatalog) and the [Glue catalog guide](https://clickhouse.com/docs/use-cases/data-lake/glue-catalog).
+
+![RIV blog 03-amazon-s3-tables-aws-glue.png](https://clickhouse.com/uploads/RIV_blog_03_amazon_s3_tables_aws_glue_17673490f0.png)
+
+*ClickHouse reads and writes Iceberg data through S3 Tables and queries Glue-cataloged data in S3.*
+
+
+### ClickPipes Iceberg CDC
+
+Reading the lake in place is half the story. Many of our customers keep all of their data in the data lake and accelerate some of it for real-time and agentic needs. Soon we'll open early access to continuous change data capture from Iceberg tables cataloged in AWS Glue and Amazon S3 Tables. The same ClickPipes experience you know and love, with no pipelines to build or babysit. As Iceberg tables change, ClickHouse stays current automatically.
+
+![RIV blog 04-clickpipes-iceberg-cdc.png](https://clickhouse.com/uploads/RIV_blog_04_clickpipes_iceberg_cdc_aa74e81d27.png)
+
+## Built on AWS
+
+
+### Schema Advisor: private preview
+
+Getting your schema right is one of the highest-leverage things you can do in ClickHouse, and one of the scariest to get wrong. Schema Advisor, now in private preview in ClickHouse Cloud, takes you from a recommendation to an impact analysis that replays your real queries in a sandbox, to a zero-downtime deployment into production. Under the hood, every model call goes through managed inference built on Amazon Bedrock, which gives us a choice of leading foundation models in one managed service and keeps everything within AWS's enterprise security controls.
+
+To learn more, check out our [blog post](https://clickhouse.com/blog/how-we-built-an-ai-agent-you-can-trust-with-your-production-tables) and [documentation](https://clickhouse.com/docs/products/cloud/features/ai-ml/schema-advisor).
+
+[See how to request access to the Schema Advisor private preview in the ClickHouse Cloud console.](https://clickhouse.com/docs/products/cloud/features/self-service-previews) 
+
+![RIV blog 05-schema-advisor.png](https://clickhouse.com/uploads/RIV_blog_05_schema_advisor_96f8d9e29d.png)
+
+### Cross-region replication on AWS: private preview
+
+Cross-region replication is now in private preview, replicating ClickHouse Cloud data across AWS regions in real time for tighter recovery point and recovery time objectives. It answers the business continuity and disaster recovery ask we hear most from enterprise teams, without customers building their own complex replication pipelines. 
+
+Join the private preview [waitlist](https://clickhouse.com/cloud/cross-region-waitlist) 
+
+
+### Secure outbound connections for AWS: private preview
+
+ClickHouse Cloud services can now connect privately to resources in your AWS VPC over AWS PrivateLink, without traffic going over the public internet. Combined with existing inbound PrivateLink support, both directions of traffic between ClickHouse Cloud and your VPC can stay private. Available in private preview through support.
+
+## Growing the ecosystem
+
+### ClickHouse comes to dbt Platform: public beta
+
+First-party ClickHouse support in dbt Platform, dbt Labs' managed platform, is now in public beta. It's built on the new v2 adapter and the [ClickHouse ADBC driver](https://clickhouse.com/blog/introducing-the-clickhouse-adbc-driver), so teams build and run dbt transformations against ClickHouse Cloud without managing the adapter themselves. The largest transformation community in data gets a supported, first-party path to ClickHouse.
+
+Get started with the [dbt integration docs](https://clickhouse.com/docs/integrations/connectors/data-ingestion/etl-tools/dbt/dbt-core-v2-fusion-and-platform).
+
+![RIV blog 06-dbt-platform.png](https://clickhouse.com/uploads/RIV_blog_06_dbt_platform_5c7cccc23a.png)
+
+## The platform behind it all
+
+These announcements build on the platform expansion we [launched on November 9](https://clickhouse.com/blog/announcing-clickhouse-platform-largest-expansion), all of it running on AWS and ready for demos at our booth.
+
+
+
+* **[ClickHouse Observability](https://clickhouse.com/blog/announcing-clickhouse-observability)**, now in beta: agent-native observability built on ClickStack. Send OpenTelemetry data to a managed endpoint and ClickHouse handles the rest, with an MCP server built for agents.
+* **[Managed Postgres](https://clickhouse.com/blog/managed-postgres-ga-xata-acquisition)**, generally available on AWS: NVMe-backed Postgres natively connected to ClickHouse, with instant branching on the way through the Xata acquisition.
+* **[ClickHouse Security](https://clickhouse.com/blog/introducing-clickhouse-security-agentic-siem)**, in preview: the agentic SIEM built on RunReveal, running on your own ClickHouse Cloud service.
+* **AI engineering with Langfuse**: the [AI Gateway](https://clickhouse.com/blog/langfuse-ai-gateway), in beta, is one open-source entry point for your AI model traffic, with every call logged as a full trace and [Amazon Bedrock](https://langfuse.com/docs/gateway/get-started/admin-setup#add-provider-connections) support. And new [Langfuse Topics](https://langfuse.com/blog/introducing-topics), in beta, automatically clusters agent traces into named topics by built-in facets to surface how your agents are used and recurring issues in production AI applications.
+
+Together with this week's announcements, the story is one platform: the data, the agents' context, the traces, and the open data lake underneath, built with AWS.
+
+Customers are already expanding how they use ClickHouse Cloud on AWS. “At Sony LIV, faster visibility translates directly into a better viewer experience and improved platform reliability. ClickHouse has become a foundational layer in our real-time analytics and observability modernization journey,” said Vaibhav Gupta, VP of Platform Engineering at Sony LIV. “With ClickHouse’s expanded collaboration with AWS, we are looking forward to further innovation leveraging AWS services and integrated support for our next generation of large-scale OTT streaming operations.”
+
+## See us at re:Invent
+
+If you're in Las Vegas this week, come say hi at Booth #706. We're running demos across real-time analytics, transactional apps, data warehousing, observability, security, and AI engineering all week, and the team behind every one of these announcements will be there.
+
+A few sessions worth your time:
+
+
+
+* [AIM278-S](https://registration.awsevents.com/flow/awsevents/reinvent2026/eventcatalog/page/eventcatalog?search=AIM278-S%20): Tuesday, Dec 1, 3:00 to 4:00 PM, MGM Grand. Open source agent observability and evals with AgentCore and Langfuse. 
+* [OPN304-R](https://registration.awsevents.com/flow/awsevents/reinvent2026/eventcatalog/page/eventcatalog?search=OPN304-R): Observability for AI agents: Strands, OpenTelemetry, and Langfuse. AWS-run hands-on workshop.
+
+Outside the sessions, join Morning Traces, a relaxed 5km Langfuse community run on Thursday, Dec 3, at 7:30 AM from the Campanile Tower fountain at The Venetian ([register on Luma](https://luma.com/fjoz7ymk)). The full Langfuse schedule is at[ langfuse.com/reinvent](https://langfuse.com/reinvent).
+
+Not at re:Invent? Everything above is live or opening for sign-up this week. [Get started with ClickHouse Cloud](https://clickhouse.com/cloud) and try it with $300 in free credits.
+
+Building agents on AWS? Start improving them with Langfuse for free and get the Langfuse guides at[ langfuse.com/reinvent](https://langfuse.com/reinvent).
+
+---
+
+## How we built an AI agent you can trust with your production tables
+Published: 2026-11-30T15:00:00+00:00
+URL: https://clickhouse.com/blog/how-we-built-an-ai-agent-you-can-trust-with-your-production-tables
+
+---
+title: "How we built an AI agent you can trust with your production tables"
+date: "2026-12-01T00:00:33.620Z"
+author: "Amy Chen"
+category: "Product"
+excerpt: "Schema Advisor guides you from recommendation to impact analysis to deployment, with trust built into the entire workflow."
+---
+
+# How we built an AI agent you can trust with your production tables
+
+If you have been working on databases for a while, you know schema changes are a fact of life. Whether you're improving an existing workload or adding a new use case, your schema could change as often as your data. But how do you know which changes matter, and when do you actually need to make the change? How do you roll them out without any downtime?
+
+In ClickHouse, the schema has a heavy influence on performance, especially because the schema dictates how your data is stored, from your primary key to your compression. Your schema matters a lot in ClickHouse.
+
+Today we are announcing ClickHouse Cloud's first end-to-end AI-assisted experience for making those changes: **Schema Advisor**, now in Private Preview. Schema Advisor guides you from recommendation → impact analysis → deployment, with trust embedded throughout the workflow. It’s an AI experience you can rely on, regardless of your level of ClickHouse expertise.
+
+## The problem: schema changes can be high impact and high risk but also high reward
+
+Getting the schema right is one of the highest leverage things you can do in ClickHouse. A better `ORDER BY` can turn a full table scan into reading a handful of [granules](https://clickhouse.com/docs/guides/clickhouse/data-modelling/sparse-primary-indexes#the-primary-index-has-one-entry-per-granule). The right compression can cut your storage bill. But for anyone who has had to do it, it’s often easier said than actually prioritized and executed. To do this properly, you need to:
+
+- Figure out what can be improved.
+- Test and validate your hypothesis.
+- Deploy the changes with zero downtime in production.
+
+But this takes time and sometimes tech debt is difficult to prioritize over feature development. And none of these steps can be compromised.
+
+## Ways to solve
+
+What can we do to make the experience better for ClickHouse users?
+
+**Option 1: Use AI.** Agents would be the obvious choice - have LLMs generate the recommendation and then apply the change. This ensures we can support any schema changes because it doesn’t require us to explicitly map out every different schema change possible. But in our early prototyping, we found how easy it was for an LLM to hallucinate when recommending a schema change. The agent might suggest syntax that doesn’t actually exist (`ALTER TABLE ... MODIFY PRIMARY KEY` was one of them) or execute the wrong diagnostic query resulting in unnecessary compute spend. What’s worse is depending on your level of ClickHouse knowledge, you might not catch it before the damage is done 😱
+
+**Option 2: Deploy the schema change for you.** Alternatively we can also help our users by building a deployment flow, much like the generic schema migration tools out there. Users would have to tell us the SQL and have us apply it. It’s familiar and deterministic. But it assumes you already know the exact change you want and how to execute it. The issue we have found with generic tooling is there’s no way for them to take into account all the different ways ClickHouse might work and might miss impactful nuances.
+
+Separately, these options have gaps. AI could potentially hallucinate. Deployment helps the user execute but provides no judgement or understanding of ClickHouse. What our users need is a full end to end flow that supports them on the part of schema migration that they don’t have a good process for, regardless of their skill level.
+
+That’s how we ended up building Schema Advisor where deterministic tests generate the recommendations, LLMs figure out the plan to make the change, and then hands the plan over to a durable workflow to prove it and apply it. LLM for the plan. Trusted and tested workflow execution for everything else.
+
+## The flow, end to end
+
+![End-to-end Schema Advisor recommendation, impact analysis, and deployment flow.](https://clickhouse.com/uploads/schema_advisor_flow_diagram_c3368add24.png)
+
+## Demonstration
+
+
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/schema_advisor_demo_standalone_blog_7cfaa5234b.mp4" type="video/mp4" />
+</video>
+
+1. You can start Schema Advisor from a recommendation via the Tables page under Monitoring. We tell you what the recommendation is and what queries drove that recommendation.
+
+![Schema Advisor recommendation in the Tables monitoring page.](https://clickhouse.com/uploads/schema_advisor_recommendation_573deb82be.png)
+
+![Schema Advisor query evidence for a schema recommendation.](https://clickhouse.com/uploads/schema_advisor_query_evidence_bf2d1f81f0.png)
+
+From there, you can go to impact analysis (recommendation) or skip straight to deployment.
+
+- **Impact analysis.** AI builds a plan with the exact SQL for every step. Then you can either execute the benchmarking in the service you're already in or execute it in an isolated sandbox. We take a sample of your table as the baseline table (your current schema) and build a candidate table (the new one) from it. Then we replay the queries that run most often on your table against both and compare query time, rows scanned, and data read, averaged across the queries. You can see how those queries perform on the current schema vs. the new one.
+- **Deployment.** For this step, we guide you into deploying the change into production. How we execute this step depends on your type of schema change.
+  - Full table rebuild: These are schema changes that require a full table rebuild. This would include modifying the sort order or primary key. We will create the new table, migrate the data, audit to validate, and then execute `EXCHANGE TABLES` with the production table so there’s zero downtime. The old table is stored as the backup.
+  - Alter table: These are schema changes that can be applied directly to your production table. This would include things like creating indexes and projections. There’s no rebuild needed, so Schema Advisor shows you the exact `ALTER` statement and, once you approve it, applies the change directly to your production table.
+
+Throughout this process - you stay in control as the human in the loop to approve each step before moving on to the next one. If the results show the change isn't worth making, you can dismiss the recommendation.
+
+### What makes it trustworthy
+
+To make sure our users have high confidence in trusting Schema Advisor, we included these design approaches.
+
+1. **Recommendations aren’t AI:** Recommendations are created by deterministic tests run in the background on your query logs to ensure trust and consistency across organizations. No hallucinations here. From those tests, we can generate a recommendation on how to optimize your table schema. These tests are made with no impact to your compute resources.
+2. **Showing the proof:** Just as your math teacher always wanted, every recommendation has proof to show what the change is and how impactful the change can be.
+3. **AI never executes the SQL.** We use [Temporal](https://temporal.io) to execute the plan to ensure no AI can ever hallucinate. This ensures safety, the ability to retry, and real-time monitoring. The only steps that effect production directly, like `EXCHANGE TABLES` or `DROP TABLE`, are templated SQL run by the workflow and never the LLM. They only run when you approve them, with the exact statement shown. That includes dropping the old table after a rebuild, which only happens when you click the cleanup button.
+4. **Workload isolation:** As with software engineering best practices, you want to test somewhere outside of production. We offer you the ability to either run impact analysis in the service you’re in or a completely isolated, ephemeral service made from your last backup (this requires backups to be set up). This allows us to execute impact analysis without touching your live table and minimize the permissions required to execute.
+
+## Trust under the hood
+
+Now trust is not just in the user facing process but also how we ensure what’s under the hood is just as great as what’s in the cabin.
+
+1. **Tracing for self-improvement:** We manage our agent skills via [Langfuse’s skill manager](https://langfuse.com/docs/skill-management/overview) and every agent action is traced in Langfuse. So when a session looks off, we can debug and see why. This also allows us to continuously improve our agent skills and run evals to make sure it’s up to our standard.
+2. **Inference gateway:** Every model call Schema Advisor makes goes through the ClickHouse Inference Gateway, built on top of Amazon Bedrock. Bedrock gives us access to a wide range of LLMs on a service built for enterprise. This allows us to change LLMs as needed and pick the right one for each job. Your data stays within AWS’s security and privacy controls, and we layer our own safeguards on top.
+
+<!-- EDITORIAL: The Notion source has an unresolved comment requesting a link for the ClickHouse Inference Gateway / Amazon Bedrock reference above. -->
+
+![Schema Advisor backend architecture with ClickHouse Inference Gateway and durable workflow execution.](https://clickhouse.com/uploads/schema_advisor_flow_diagram_B_clickhouse_backend_26e26be7e2.png)
+
+## Limitations
+
+There are some limitations to be noted in our Private Preview stage, and features may change as we learn from early users. We do not support (yet):
+
+- Deployment of full table rebuild changes (like changing the sort order or primary key) on tables that have continuous ingestion or are large. Plan and impact analysis are still supported, and changes applied directly with `ALTER TABLE`, like adding an index or projection, aren't affected by these limits.
+- Deployment of full table rebuild changes on tables with downstream dependencies, including materialized views
+
+## How to access it
+
+[Sign up for the waitlist in the ClickHouse Cloud UI under the Previews page on Organization settings](https://clickhouse.com/docs/products/cloud/features/self-service-previews). For more information, check out our [documentation](https://clickhouse.com/docs/products/cloud/features/ai-ml/schema-advisor). We are excited to give you access and get your thoughts 🙂
+
 
 ---
 
