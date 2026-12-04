@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-03T06:26:44.278676Z",
+  "last_sync": "2026-12-04T14:26:16.993005Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6378,9 +6378,33 @@
       "pub_date": "2026-12-02T04:45:00+00:00",
       "file_path": "blogs/2026-12-02-how-genentech-scales-cancer-target-evaluation.md",
       "processed_at": "2026-12-03T06:26:44.159237Z"
+    },
+    "https://clickhouse.com/blog/vibe-coding-whats-the-point-of-software": {
+      "title": "In the era of vibe coding, what's the point of software?",
+      "pub_date": "2026-12-04T00:00:00+00:00",
+      "file_path": "blogs/2026-12-04-in-the-era-of-vibe-coding-what-s-the-point-of.md",
+      "processed_at": "2026-12-04T14:26:16.353139Z"
+    },
+    "https://clickhouse.com/blog/petra-security-real-time-threat-detection-clickhouse-cloud": {
+      "title": "How Petra Security built real-time M365 threat detection on ClickHouse Cloud",
+      "pub_date": "2026-12-03T21:10:30+00:00",
+      "file_path": "blogs/2026-12-03-how-petra-security-built-real-time-m365-threat.md",
+      "processed_at": "2026-12-04T14:26:16.506666Z"
+    },
+    "https://clickhouse.com/blog/atlys-rebuilds-data-stack-on-clickhouse-cloud": {
+      "title": "Atlys accelerates travel-visa analytics by 28x with ClickHouse Cloud",
+      "pub_date": "2026-12-03T21:10:06+00:00",
+      "file_path": "blogs/2026-12-03-atlys-accelerates-travel-visa-analytics-by-28x.md",
+      "processed_at": "2026-12-04T14:26:16.736059Z"
+    },
+    "https://clickhouse.com/blog/follow-the-wal-postgres-to-analytics": {
+      "title": "Follow the WAL: Postgres to analytics on ClickHouse, Snowflake and Databricks",
+      "pub_date": "2026-12-03T17:24:32+00:00",
+      "file_path": "blogs/2026-12-03-follow-the-wal-postgres-to-analytics-on.md",
+      "processed_at": "2026-12-04T14:26:16.876638Z"
     }
   },
-  "total_blogs": 1063,
+  "total_blogs": 1067,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",

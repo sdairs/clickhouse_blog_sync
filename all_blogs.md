@@ -1,6 +1,426 @@
 # ClickHouse Blogs
-Last updated: 2026-12-03 06:26:44 UTC
-Total blogs: 1063
+Last updated: 2026-12-04 14:26:16 UTC
+Total blogs: 1067
+
+---
+
+## In the era of vibe coding, what's the point of software?
+Published: 2026-12-04T00:00:00+00:00
+URL: https://clickhouse.com/blog/vibe-coding-whats-the-point-of-software
+
+---
+title: "In the era of vibe coding, what's the point of software?"
+date: "2026-12-03T20:08:03.565Z"
+author: "Mike Shi"
+category: "Engineering"
+excerpt: "Vibe coding makes software easier to build, but production experience still matters. Mike Shi explores why some software remains worth buying."
+---
+
+# In the era of vibe coding, what's the point of software?
+
+Building in a space that has become one of the hotbeds for vibe-coded software has been really interesting, especially working at a database company. We see a ton of folks vibe coding in the observability space, building alternatives to existing platforms, etc. ClickHouse has made this easier than ever. It's become the database of choice for a lot of traditional observability platforms, but increasingly for the vibe-coded ones too (which makes total sense!).
+
+In some ways, I think we've been pretty lucky to have started building our product before vibe coding became a thing. We never had to contend, in our early days, with the skepticism that every piece of seemingly impressive software might just be smoke and mirrors on top of something vibe-coded. And I'm not anti-LLM by any means. We build a lot of our own applications using AI agents as well, and it's helped us accelerate how we build product a lot.
+
+But watching all of this happen has made me think a lot about a pretty fundamental question: if it's getting so easy to build software, what's the point of buying or using even open source software anymore? Why would someone bother using ClickStack over something they could vibe code themselves?
+
+## The value of experience {#the_value_of_experience}
+
+I think the answer is actually pretty interesting, and goes beyond attention to detail, taste, or even the quality of the code itself. A lot of what software vendors are selling is basically the accumulated knowledge of what actually works in the real world, encoded into the product over time.
+
+A lot of the code we write, the optimizations we ship, the UI we tweak, comes from having shipped something, learned from our customers what worked and what didn't, and adjusted based on that. And while LLMs can certainly pick up some of those lessons from our codebase, a lot of the learnings aren't actually encoded directly in the code. They might be somewhere in our Slack, in a Notion doc, in a benchmark result sitting on someone's laptop, or even just in the heads of engineers who spent weeks debugging some weird production issue.
+
+![](https://clickhouse.com/uploads/vibe_coding_dec2026_clickstack_explore_logs_05aca264c4.png)
+
+![](https://clickhouse.com/uploads/vibe_coding_dec2026_clickstack_explore_pie_c222e5fb20.png)
+
+![](https://clickhouse.com/uploads/vibe_coding_dec2026_clickstack_explore_timeseries_06d97e4ac2.png)
+
+Exploring logs is one of the most common workflows in observability, so it's where we invest significant time. The new Explore view in ClickStack comes from hard, sometimes painful lessons about how people actually want to slice and dice their data: we shipped something, learned from customers what worked and what didn't, and adjusted. Something that looks similar is quick to vibe code, but the accumulated knowledge of what works in the real world isn't.
+
+And I think that's actually one of the hardest parts to replicate. Production is weird. Customers have weird data, weird demands on that data, weird infrastructure, and basically a bunch of out-of-distribution problems that would be challenging to anticipate ahead of time. Our team spends a bunch of its time working with customers to systematically solve these sorts of problems, and those learnings eventually make their way back into the product. Over time, you're effectively building up a collection of solutions to problems that you probably wouldn't have even known existed when you first started building.
+
+I think LLMs will still struggle with this. Even if they can reproduce the code, it's hard to reproduce the weirdness and randomness that we encounter in the wild without real customer input. And it's hard to know how to shape a product around problems you haven't actually encountered yet. You could probably build something that looks and feels a lot like an existing observability platform relatively quickly, but getting it to behave well under all the strange conditions that real customers throw at it is a very different problem.
+
+## Software is just a cache entry {#software_is_just_a_cache_entry}
+
+A more LLM-native way to think about this is that **the software you get from a vendor is basically the cached output of all the collective compute, testing, and human thought put into solving a specific problem.**
+
+![](https://clickhouse.com/uploads/vibe_coding_dec2026_software_cache_67b0f4cfea.png)
+
+And I think this is where the economics get interesting. While it's easy to pump out the 80/20 of a piece of software, at some point it becomes economically infeasible to keep rebuilding the same complex piece of software from tokens when you can just get the cached version from a vendor. Especially when the cost of rebuilding includes all the testing, debugging, and iteration required to get the thing to actually work in production.
+
+Some vendors may fall below this line, where it's genuinely easier, faster, or more useful to just build your own version in-house. And I suspect that line will move dramatically as models improve. But many pieces of software solving genuinely hard technical problems will continue to sit above that line, where it's simply more economical to procure a copy of the cached output than to regenerate it yourself. The more strange production conditions a piece of software has been exercised against, the more expensive it becomes to reproduce all of that experience from scratch.
+
+## Build first, buy later {#build_first_buy_later}
+
+Of course, none of this means the status quo will stay the same. Vibe coding has made custom software accessible to almost everyone, and the ability to customize and mold software to the exact shape you need with almost no effort is truly incredible. I suspect a lot of software that previously made sense to buy will become easier to build, and vendors will have to justify their existence against an increasingly capable alternative.
+
+But I don't think that means the end of software is here. I suspect there will still be plenty of software worth buying, precisely because it has been exercised in the real world across so many different conditions, and because it's more economical to benefit from everyone else's accumulated experience than to reproduce it yourself.
+
+In a world where generating code is becoming increasingly cheap, perhaps the most valuable part of software is all the work that went into figuring out what code actually needed to be written in the first place.
+
+And maybe there's an interesting consequence of all this: the vibe-coded version becomes the new trial. People build their own version first, figure out what they actually need, and discover firsthand which parts are trivial to build and maintain themselves, and which problems are genuinely hard enough that they'd rather pay someone else who's already spent years solving them.
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3247-get-started-today-sign-up&utm_blogctaid=3247)
+
+---
+
+---
+
+## How Petra Security built real-time M365 threat detection on ClickHouse Cloud
+Published: 2026-12-03T21:10:30+00:00
+URL: https://clickhouse.com/blog/petra-security-real-time-threat-detection-clickhouse-cloud
+
+---
+title: "How Petra Security built real-time M365 threat detection on ClickHouse Cloud"
+date: "2026-12-03T21:10:30.463Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Petra Security uses ClickHouse Cloud to detect Microsoft 365 account compromises in seconds, protecting millions of identities across tens of thousands of businesses."
+---
+
+# How Petra Security built real-time M365 threat detection on ClickHouse Cloud
+
+## Summary
+
+- Petra Security uses ClickHouse Cloud to detect M365 account compromises in seconds, protecting millions of identities across tens of thousands of businesses.
+- Async inserts absorb millions of fragmented log events per minute, while materialized views compute thousands of point-in-time detection signals at insert time.
+- Testing model improvements against hundreds of millions of historical events lets Petra stay ahead of new attacker toolkits.
+
+Catching a hacked email account used to be largely a question of geography. If a user logged in from New York on Monday and Moscow on Tuesday, something was wrong. Detection tools watched login event sequences, flagged the suspicious ones, and did a decent job of it.
+
+That era is gone. Today’s attackers can perfectly spoof a user’s location, right down to the exact ISP they use. If a target signs in from, say, Comcast in Brooklyn, an attacker can get their own Comcast IP in Brooklyn. Based on login metadata alone, the two look identical.
+
+The rise of LLMs is only making the problem worse. As personalized phishing becomes cheaper and endlessly scalable, attackers are increasingly using it for business email compromise (BEC), hacking inboxes and then redirecting payments or issuing fraudulent invoices. According to the FBI’s latest [Internet Crime Report](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf), BEC was the second-costliest category of cybercrime in 2025, accounting for more than $3 billion in reported losses.
+
+[Petra Security](https://www.petrasecurity.com/?utm_source=clickhouse&utm_medium=referral&utm_campaign=case-study) was founded to close that gap. The company provides AI-driven identity threat detection and response (ITDR) for Microsoft 365, protecting millions of identities across tens of thousands of businesses. Rather than asking where a login came from, Petra’s specialized ML models watch everything that happens after it—the messages a user opens, the files they read, the way they move through an account—looking for patterns that suggest whoever is in there doesn’t belong. As co-founder and CTO Adithya Vellal puts it, “An attacker can hide their location perfectly, but they can’t hide their intent.”
+
+We caught up with both Adithya and Krish Sharma, VP of Engineering, to learn about the technical challenge Petra is solving, why [ClickHouse Cloud](https://clickhouse.com/cloud) is a perfect fit, and how they’re helping businesses catch more real attacks, faster, without burying teams in false alarms.
+
+## Too much, too fast, too scattered {#too_much_too_fast_too_scattered}
+
+Detecting intent starts with ingesting a massive amount of data. “It’s no longer sufficient to just look at login activity,” Krish says. “To be the best in class on coverage, we have to ingest everything else… Exchange activity, SharePoint activity, what the user is doing in Teams.”
+
+By Adithya’s estimates, login events account for just 1% of the log data M365 produces. The other 99% is user activity, which is full of natural language: subject lines, file names, the substance of what people are working on. “You’re processing all of it and then coming up with a clear judgment on whether something’s an attack or not,” he says. “That involves taking a ton of signals and cross-correlating them across all of these event streams in real time.”
+
+In cybersecurity, he adds, that real-time response is everything: “As soon as somebody compromises an email account, within seconds they’re reading sensitive data, and within minutes they’re sending out emails from that account and causing reputational harm or financial loss. So it’s absolutely necessary to be able to lock down these accounts in seconds.”
+
+Multi-tenancy means that data is also heavily fragmented. As Krish puts it, “Because we’re protecting tens of thousands of businesses, and because it’s millions of users, we have to deal with the problem of this data coming in indexed by company and by user.” Instead of large sequential batches, Petra receives a continuous scatter of tiny writes fragmented across every tenant and every identity it protects, at a rate of millions of logs per minute.
+
+For row-oriented databases, Petra’s combination of volume, urgency, and fragmentation was too much to handle. The team prototyped on Postgres, as most do, and moved on quickly. “We’re dealing with quite a bit of tabular data, so we really want to deal with columnar databases,” Krish says. “We want super efficient retrieval, but we also want to be able to insert data extremely quickly. And so that’s where we landed on ClickHouse.”
+
+## Why ClickHouse was the right fit {#why_clickhouse_was_the_right_fit}
+
+ClickHouse’s [asynchronous inserts](https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts) let Petra write events as they arrive and leave the batching to the database. “We no longer have to maintain a buffer internally and figure out how to flush it in an efficient way so that we’re not spiking CPU,” Krish says. “We want to aggregate all of these events happening across millions of identities per second and get that data indexed as fast as possible, all in service of that ultimate goal of having laser-fast detection.”
+
+As logs land, [materialized views](https://clickhouse.com/docs/concepts/features/materialized-views) compute and correlate thousands of statistical signals across the login, Exchange, and SharePoint streams. “That’s been a total game-changer,” Adithya says. “Materialized views are purpose-built for computing those signals really, really fast, so that we can do AI inference on them. With ClickHouse, the most important thing we get is speed.”
+
+Timing, Krish notes, is another advantage. Petra’s forensics-first detection models leverage AI agents that read those precomputed signals rather than the raw logs.
+
+> “AI agents are incredible at deducing information, but there’s quite a bit of data we want to compute at point in time. With materialized views, we get that instantaneously at insert time.” — Krish Sharma, VP of Engineering, Petra Security
+
+The models can look at a very salient piece of data to determine whether it’s malicious or benign. Capturing that point-in-time data that is literally only existing at that second is what allows Petra to catch attacks that others miss.
+
+For a small team like Petra’s, deciding between [ClickHouse Cloud](https://clickhouse.com/cloud) and self-hosting was, as Krish puts it, a no-brainer. “At the end of the day, we’re a detection company,” he says. “We’re not super interested in managing the entirety of a Kubernetes cluster. ClickHouse Cloud gives us both the security we need as a cybersecurity company, but also the scalability and the speed we need in order to provide best-in-class detection.”
+
+The managed service cleared two other requirements: the compliance attestations Petra has to meet as a security vendor, and [compute-compute separation](https://clickhouse.com/blog/introducing-warehouses-compute-compute-separation-in-clickhouse-cloud), which lets the team run heavy backfills on their own compute. “Especially as we add new, larger partners, we’re indexing the past six months of data for them,” Krish says. “That should not and does not impact our ability to do detection in any shape or form.” Over the last few months, Petra has added over 2 million identities. “It’s basically gone without a hitch on the ClickHouse side,” he adds.
+
+## Staying ahead of attackers {#staying_ahead_of_attackers}
+
+Petra is what’s known in cybersecurity as a channel-only company, selling to businesses of all sizes through managed service providers (MSPs), which handle IT and security for their own clients, and through resellers. A single MSP might cover dozens or hundreds of businesses, including SMBs that can’t staff a security team of their own. “One of the key value propositions of Petra is we make it really easy for our partners to sell the outcome of better Microsoft security and threat detection,” Adithya says.
+
+When a partner brings in a prospective client, Petra indexes six months of their M365 history and reconstructs what it finds. They call it [Petra Scan](https://www.petrasecurity.com/scan?utm_source=clickhouse&utm_medium=referral&utm_campaign=case-study). “You pull out all the past compromises that happened with full forensic detail of every single thing the attacker did, in a very clear timeline,” Adithya says. “The attacker got in at this time, here are the emails they exfiltrated, here are the SharePoint files they read, here are the emails they sent out.”
+
+One partner ran a Scan for a public pharmaceutical company that had recently suffered a compromise involving one of its executives. Expensive incident response engagements had failed to produce a clear account of what the attacker did. “They onboarded into Petra, and 24 hours later they had a full report of everything that had happened,” Adithya says. “That level of detail convinced the client that, yeah, this is the right thing for us.”
+
+Petra is just as careful about what it *doesn’t* flag. Every signal it computes is preserved, so every improvement to its detection can be proven out before it ever reaches a customer. “When we make an update to our models, we’re able to test it across the hundreds of millions of events that we’ve captured, and make sure our coverage is super high and we’re not going to see a deluge of alerts impact customers’ productivity,” Krish says. “A huge reason people buy Petra is because our false positive rate is best in class.”
+
+Fast testing also means fast shipping. When a new attacker toolkit appears, Petra can validate improvements against its full history and push them out the same day. “Within hours, we’re able to keep our customers protected from the latest attack we’ve detected,” Krish says. “Attackers only have to be right once. We have to get it right every single time.”
+
+That accumulated corpus now feeds AI threat hunting agents that query ClickHouse directly through the [ClickHouse MCP server](https://github.com/clickhouse/mcp-clickhouse), discovering schemas and surfacing emergent attack techniques without being told what to look for.
+
+> “For us to stay ahead of attackers, iteration speed is paramount. Our agents run workflows autonomously overnight to test the hypotheses we have every evening, and for us to show up with the results ready to go is entirely because we are built on top of ClickHouse.” —  Adithya Vellal, co-founder and CTO, Petra Security
+
+## From detection to prevention {#from_detection_to_prevention}
+
+One of Petra’s newest products is the Activity Viewer, which Krish calls a “happy accident of sorts.” The team had built an internal interface for querying M365 activity; when they exposed it to customers, partners began dropping a separate Microsoft data-indexing product they had been paying for. “They’re able to look at login activity, Exchange activity, SharePoint, Teams in a matter of seconds, versus their existing interfaces, which are async batch queries that run on a remote cluster and take minutes, if not hours,” he says.
+
+Looking ahead, Petra has big plans for its growing corpus of M365 data. “We’re really the only ones who have this dataset across all these log streams of attacker and user intent,” Adithya says. “That enables us to continue investing and being best in class at attack detection, and there are a lot of other use cases we can support with this as well.”
+
+The long-term vision is stopping compromises before they start. “When we see a compromise on one account, we want to make sure the other million-plus identities don’t even have to deal with that compromise,” Krish says. “Can we identify a combination of signals we could suggest as a policy in M365 that would allow that login activity to be blocked altogether, rather than catching it after the fact? We want to help our partners reduce business disruption and really focus on what they bought M365 for in the first place, which is their productivity.”
+
+Adithya sums up Petra’s value proposition simply: “We catch attacks that other people miss, we catch them faster than everybody else, and we don’t alert on things that aren’t attacks.” It all traces back to a decision the team made early about which database to build on. “When you’re a fast-scaling company, nailing these decisions that seem simple is really important,” he says. “We nailed it with ClickHouse.”
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3253-get-started-today-sign-up&utm_blogctaid=3253)
+
+---
+
+---
+
+## Atlys accelerates travel-visa analytics by 28x with ClickHouse Cloud
+Published: 2026-12-03T21:10:06+00:00
+URL: https://clickhouse.com/blog/atlys-rebuilds-data-stack-on-clickhouse-cloud
+
+---
+title: "Atlys accelerates travel-visa analytics by 28x with ClickHouse Cloud"
+date: "2026-12-03T21:10:06.383Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Atlys consolidated five data pipelines on ClickHouse Cloud, accelerated analytics queries by up to 28x, and gave its visa operations teams reliable real-time answers."
+---
+
+# Atlys accelerates travel-visa analytics by 28x with ClickHouse Cloud
+
+## Summary
+
+- Atlys, a visa processing platform, runs its real-time analytics on ClickHouse Cloud, joining product events, application data, and operational tables in one store.
+- Its previous stack spread data across five pipelines, including Snowflake and Postgres. The stack synced twice a day and couldn't join data across domains.
+- Atlys moved first to self-hosted ClickHouse, then to ClickHouse Cloud in a 30-day phased migration. User-funnel queries now run 28x faster and the slowest production queries run 50x faster.
+- Fulfilment and customer service teams now ask operational questions directly, such as how many appointment bookings are stuck today, and rely on the answers.
+
+[Atlys](https://www.atlys.com/) is a visa processing platform built to get travellers their visas on time. As VP of Data Manik Dua explains, the company brings a familiar model to an unfamiliar place. "Look at how, as Indians today, we order food or do cab bookings. We don't do them over a call; we have apps for them. We have aggregators," he says. Atlys plays that role for visas, operating within each embassy’s rules and requirements.”
+
+No two applications are alike. Each visa application and its documents have to be tailored to the applicant, and Atlys uses AI and automation to make that process seamless. Applications, documents, fulfilment, and government submissions all run on one stack, and every one of them emits data. Automation handles approximately 80 to 90% of Atlys' visas, Manik says, but "every application is going to have a human behind it."
+
+Those people need answers fast. "Any business wants decisions to be taken in real time," Manik says.
+
+At ClickHouse Open House in Bangalore, Manik and Senior Software Engineer Abhishek Banerjee shared how Atlys rebuilt its data stack around ClickHouse twice: first self-hosted, then on [ClickHouse Cloud](https://clickhouse.com/cloud) on AWS. Along the way, it consolidated five data pipelines into one store, cut dashboard load times by 7x, and gave its operations teams answers they could trust.
+
+## Customer operations needed fresh data and real-time analytics {#customer_operations_needed_fresh_data_and_realtime_analytics}
+
+Atlys' original data stack grew one tool at a time. Frontend and backend events flowed from Segment into Snowflake, with Metabase on top. PostHog handled product analytics. Fulfilment and backend data lived in Supabase and Postgres, reported through Metabase. Firestore covered one-off work, and a newer Postgres database fed Looker Studio.
+
+"If you look at it, there was no way to join the data together. The data lived in five different places," Manik says. "There were five different pipelines to maintain, five different sanity issues, all of it was just a lot of tooling tax for us."
+
+Freshness was a problem too. Segment synced data to Snowflake twice a day, at 06:00 and 18:00, so every question asked in between was answered with older data. Each layer of Metabase, Snowflake, and Segment added another place for something to potentially fail.
+
+Cost mattered as much as speed, and licensing for Snowflake and all the tools added up fast. "We are still a growing startup; we are going to be cost efficient wherever our budgets go," Manik says. "Analytics, as people view it, especially in the initial years of any company, is a cost center. It needs to provide ROI and you have to make it as efficient as possible." 
+
+The breaking point was a simple business question: how many users who applied for a Schengen visa also paid extra to fast-track it? Purchases lived in Postgres, while fast-track payments lived in the analytical warehouse. "That singular question we couldn't answer," Manik says.
+
+## Why Atlys chose ClickHouse {#why_atlys_chose_clickhouse}
+
+The team knew what it needed. "We needed to have a data warehouse that could solve our real-time analytics problems, have enough tools so that all of our data sources can be connected, and also be blazing fast," Abhishek says. "So the obvious choice was ClickHouse."
+
+He points to the fundamentals. "[MergeTrees](https://clickhouse.com/docs/engines/table-engines/mergetree-family/mergetree) have really fast inserts and reads, and the data compression is also great so that you don't pay extra for storage."
+
+Atlys started with self-hosted ClickHouse on its own Kubernetes infrastructure, partly because the team wanted control over sharding. To compare engines, it ran the same production queries on Snowflake, self-hosted ClickHouse, and ClickHouse Cloud. A 30-day user funnel query with three joins took 54 seconds on Snowflake, 7.8 seconds on self-hosted ClickHouse, a 7x improvement.
+
+The cost model changed as well. "With Snowflake and Metabase we had licensing costs, but in ClickHouse self-hosted, the only tax we were paying was our infrastructure," Abhishek says.
+
+## Pulse: owning the ingestion layer {#pulse_owning_the_ingestion_layer}
+
+With a warehouse in place, the next question was how to get data into it. Atlys has three clients (a website, an Android app, and an iOS app) plus a number of backend services that send analytical data as events. "None of that could be powered through Segment alone," Manik says.
+
+So the team built its own ETL pipeline, called Pulse, offered to every client as an API. Pulse receives an event and enriches it with user metadata. It then hands the event to NATS, the message broker that publishes it onward with backpressure, and NATS delivers it into ClickHouse.
+
+Pulse was designed around the problems the team had hit before. Under the old architecture, one client might send a field as a string and another as a float, and the insert would fail without anyone knowing for up to seven days. Pulse moved that work to the source. Column patching, schema identification, and typecasting all happen at the Pulse API. "This was a problem that needed to be fixed right at the root cause,” says Manik.
+
+## Challenges of self-managing during 50x traffic spikes {#challenges_of_selfmanaging_during_50x_traffic_spikes}
+
+Atlys' self-hosted cluster ran three replicas across two shards, sharded by user ID, timestamp, and ID. Each of the six nodes held its own local table, with one [Distributed table](https://clickhouse.com/docs/engines/table-engines/special/distributed) on top. Inserts went to the local tables, and every read went through the Distributed table, which found its way to the right node. "If any node goes down or if it needs scaling up, that was handled out of the box with this ClickHouse architecture," Abhishek says.
+
+For dashboards and alerting, the team replaced Metabase with [Grafana](https://clickhouse.com/docs/integrations/grafana) reading directly from ClickHouse. Grafana used less memory than Looker Studio, offered native alerting, and also cost nothing in licensing.
+
+Over time, though, running the cluster pulled the team away from its real work: building the systems that get travellers their visas. “We’re not experts at data warehousing,” Manik says. “Self-hosting something requires understanding a number of different components.” The complexity showed up as failures in specific shards or replicas, which could affect the entire event stream. At times, pointing a query at one replica returned one answer and pointing it at another returned a different one.
+
+One challenge Manik recalls came when the ZooKeeper metadata layer that keeps replicas in sync crashed. "That one crash gave us really sleepless nights," Manik says. During one sale event, traffic spiked 50x and the self-managed setup couldn't catch up. As he puts it, "Are we here to solve infra issues or are we here to provide visas?" 
+
+> “We trust ClickHouse Cloud to be the expert in data warehousing; we are the experts in providing you the best travel experience possible.” — Manik Dua, VP of Data at Atlys
+
+## A 30-day phased migration to ClickHouse Cloud {#a_30day_phased_migration_to_clickhouse_cloud}
+
+Atlys found its next step in ClickHouse Cloud. Rather than switching over in a single weekend, the team spent 30 days moving in three phases.
+
+1. **Parallel writes and backfill (days 1 to 14).** The team provisioned a ClickHouse Cloud service, backfilled the full dataset in about 3 hours, and had Pulse dual-write to both clusters. "Parallel writes were very important because we might not know what might not work if syntax changed with a different version," Abhishek says.  
+2. **Validation (days 14 to 25).** The team ran identical queries on both clusters, using synchronization scripts to compare counts, aggregates, and timestamps, and fixed any discrepancies before moving reads.  
+3. **Cutover (days 25 to 30).** With full confidence in ClickHouse Cloud, the team flipped reads over, monitored for 48 hours, and decommissioned the self-hosted cluster.
+
+On ClickHouse Cloud, the sources Atlys once kept apart now land in one place. "ClickHouse Cloud provides us with so many different connectors," Abhishek says. "We can connect our Postgres via CDC, we can have materialized views, and we can have refreshable materialized views."
+
+Application data in Postgres replicates through [ClickPipes](https://clickhouse.com/cloud/clickpipes) change data capture. Google Sheets serve as runtime tables, and data in S3 is read through ClickHouse's native [s3 table function](https://clickhouse.com/docs/sql-reference/table-functions/s3), with no pipeline code for any of them. [Materialized views](https://clickhouse.com/docs/materialized-views) and [refreshable materialized views](https://clickhouse.com/docs/materialized-view/refreshable-materialized-view) shape the data for the way teams use it.
+
+On top of that foundation, Atlys keeps five to seven tables that encode its own business definitions, such as what counts as revenue, fulfilment, and perfect fulfilment. "It's an entire funnel in itself," Manik says.
+
+That single store matters most to the people working applications. Before, patterns that affected many applications at once could go unnoticed. Manik gives the example of 50 applications stuck waiting for appointment booking at a visa center for a specific slot date. Neither architecture surfaced it: the old one had no single store, and the self-hosted setup's results couldn't always be trusted. Now a Grafana alert on ClickHouse can catch that pattern. It combines Pulse step events, application data mirrored from Postgres, and a calendar of key dates the team maintains in a Google Sheet, all in one query.
+
+![](https://clickhouse.com/uploads/01_atlys_data_architecture_clickhouse_1_abfb4517c0.png)
+
+*Current architecture. A single universal store, with everything cross-joinable.*
+
+## Real-time answers fulfillment teams can rely on for visa processing {#realtime_answers_fulfillment_teams_can_rely_on_for_visa_processing}
+
+"What changed was pretty apparent for us," Manik says. "What we thought was the best architecture might not always end up being the best architecture."
+
+Dashboards are the main way business stakeholders use the data. On ClickHouse Cloud, a dashboard built on a multi-table aggregation loads in 1.15 seconds, down from 8.1 seconds on the self-hosted cluster, and 22 seconds on Snowflake. The slowest production query dropped from 30 seconds to 0.6 seconds, 50x faster. The full backfill into ClickHouse Cloud took 3 hours. Manik credits some of the gains to the team's own tuning: "Obviously, a little bit of optimization here and there gives some credit to us as well."
+
+![](https://clickhouse.com/uploads/02_atlys_query_time_comparison_clickhouse_1_566a785136.png)
+
+The bigger change was in how the business works with data. "Once this switch happened, tech debt was freed up the most," Manik says. Fulfilment teams now bring operational questions straight to the data.
+
+> "Customer operations teams can ask, 'How many appointment bookings do I have stuck today for a group of two in the Delhi center for France?' At that point, I could give it to them instantaneously and reliably." — Manik Dua, VP of Data, Atlys
+
+That reliability has spread across the company. "Different functions across Atlys that rely on analytical workloads now use this data and trust it more and more," Manik says.
+
+## Three lessons from rebuilding twice {#three_lessons_from_rebuilding_twice}
+
+Manik shares advice for teams on a similar path. The first is to build something like Pulse early. "The more control you have over your ETL, the more control you're going to have over what destinations you support, how it's enriched, processed, batched, or real-time," he says.
+
+The second is to phase migrations rather than attempt a big bang. Moving from self-hosted to ClickHouse Cloud was one of the biggest projects he took on. "There could have been a way where I just said, 'Okay, I'll run the script,' but that could have caused a massive failure on my side where business data couldn't be relied on or other operations could suffer," he says. "So choose phased over big bang."
+
+> "An important piece of advice. Move to ClickHouse Cloud sooner. Trust the experts so that you can concentrate on adding business value." — Manik Dua, VP of Data, Atlys
+
+Today, Atlys has consolidated its data foundation onto ClickHouse Cloud, every source is cross-joinable in real time and Atlys' operations teams can rely on the infrastructure, and the business can rely on the numbers.
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3252-get-started-today-sign-up&utm_blogctaid=3252)
+
+---
+
+---
+
+## Follow the WAL: Postgres to analytics on ClickHouse, Snowflake and Databricks
+Published: 2026-12-03T17:24:32+00:00
+URL: https://clickhouse.com/blog/follow-the-wal-postgres-to-analytics
+
+---
+title: "Follow the WAL: Postgres to analytics on ClickHouse, Snowflake and Databricks"
+date: "2026-12-03T17:24:32.824Z"
+author: "Lionel Palacin and Gülçin Yıldırım Jelínek"
+category: "Product"
+excerpt: "Follow a Postgres commit into ClickHouse, Snowflake, and Databricks to see how each platform makes fresh transactional data available for analytics."
+---
+
+# Follow the WAL: Postgres to analytics on ClickHouse, Snowflake and Databricks
+
+## TL;DR
+
+We followed a Postgres commit through ClickHouse, Snowflake, and Databricks to see how quickly each engine can query fresh writes.
+
+In our [open benchmark](https://github.com/ClickHouse/pg-sync-bench), a ClickHouse query saw the full transaction a median of **592 ms** after commit acknowledgment with WalShadow. Snowflake documents about **30 seconds** to visibility with default settings. Databricks uses shared durable storage and merges recent changes at query time.
+
+An AI agent updates several orders in Postgres, then asks how this week’s on-time delivery rate compares with last week’s. How likely is it that it gets an answer that includes the orders it just updated?
+
+The first operation updates specific records, while the second aggregates delivery history by week. Postgres handles the updates, but a purpose-built analytical database is better suited to run the second query at scale. The challenge is getting the latest writes to the analytical engine in time for the next query.
+
+Bringing transactions and analytics together [is a decades-old challenge](https://ieeexplore.ieee.org/document/1423297). AI agents make it more pressing because they can query the data as soon as a write commits and use the answer to decide what to do next.
+
+We modeled this workflow in [an open benchmark](https://github.com/ClickHouse/pg-sync-bench). While Postgres averaged **about 10,000 commits per second**, the estimated median ingest lag into ClickHouse Cloud was **308 ms**.
+
+Snowflake and Databricks are also investing in solving this problem. In this article, we’ll follow a Postgres commit through all three systems, from the write-ahead log to the analytical query and compare the architectures.
+
+## Follow the WAL {#follow_the_wal}
+
+To understand how these platforms make operational data ready for fast analytical queries, we need to know how the writes are processed by Postgres and shared with the analytical engine.
+
+It all starts with a transaction in Postgres. When an application inserts, updates, or deletes rows, Postgres records the changes and the commit in its write-ahead log (WAL). Postgres uses the WAL to recover in case of a crash.
+
+![Postgres writes change and commit records to durable WAL before acknowledging a synchronous commit. Data pages flush separately.](https://clickhouse.com/uploads/follow_the_wal_wal_675bee1553.png)
+
+The WAL is the common starting point for all three platforms. Turning physical WAL records into rows requires knowing the table’s schema at the time of the write and reassembling changes by transaction. The designs diverge in where they process the WAL, how they lay out the data, and what the analytical engine reads when the agent asks its next question.
+
+## ClickHouse: Two engines with low-latency replication {#clickhouse_two_engines_with_low_latency_replication}
+
+ClickHouse Managed Postgres keeps the rows, indexes, and WAL on local NVMe, while ClickHouse Cloud stores its analytical copy in its native columnar format. Each database stores the data in the layout its own workload reads fastest. To keep the data in Postgres replicated to ClickHouse Cloud, we built [WalShadow](https://clickhouse.com/blog/introducing-walshadow), currently in private preview.
+
+<iframe width="768" height="432" src="https://www.youtube.com/embed/RK0yBeK2OPw" title="WalShadow video" frameborder="0" allowfullscreen></iframe>
+
+WalShadow streams the physical WAL using the same protocol as a Postgres standby. It filters and replays catalog records in a shadow Postgres instance to track the source schema. Rust decoders use that schema to turn heap records into typed rows, and WalShadow batches committed changes into native ClickHouse INSERT blocks. Replication runs asynchronously, so Postgres can acknowledge a commit before the changes reach ClickHouse. The sub-second timing in the diagram reflects benchmark results and varies by workload.
+
+![WalShadow replays catalog WAL in Shadow Postgres. Rust decoders use its schema to decode heap records. WalShadow batches the decoded rows into native ClickHouse INSERT blocks.](https://clickhouse.com/uploads/follow_the_wal_walshadow_reference_1c1fbf8742.png)
+
+Applications can use the same Postgres connection for transactions and analytics. The writes run in Postgres, and `pg_clickhouse` pushes supported analytical queries down to ClickHouse.
+
+The main challenge with this approach is replication latency. In our example of an agent managing deliveries, if the agent queries ClickHouse immediately after committing to Postgres, it may still see the earlier state. How long does it take for all the delivery changes to become visible?
+
+### How quickly changes make it to ClickHouse Cloud
+
+We benchmarked the order delivery workflow described in the introduction to see how quickly data replicates from Postgres to ClickHouse. Postgres averaged about 10,000 commits per second, with a median writer commit latency of 4.2 ms. The chart below shows estimated per-row ingest lag of **308 ms at the median and 561 ms at p99, before any client query.**
+
+![Over 30 minutes at 9,877 commits per second, ClickHouse ingest lag was about 308 ms at p50, 538 ms at p95, and 561 ms at p99.](https://clickhouse.com/uploads/follow_the_wal_benchmark_2c83ac092c.png)
+
+Each transaction marked one order as delivered, updated its three line items, and removed its entry from the pending orders table. To measure how long it took a client to see the complete delivery, we polled ClickHouse every 100 ms until a single response reflected all five changes. The time from Postgres commit acknowledgment to that response was **592 ms at the median and 892 ms at p99**.
+
+The last of the five changes to become visible determines when the client can see the complete delivery. The timing also includes up to 100 ms of waiting for the next poll and the time it takes ClickHouse to run the query and return the response.
+
+## Snowflake stages changes in Iceberg {#snowflake_stages_changes_in_iceberg}
+
+Snowflake also keeps a separate copy for analytics. When an application writes to Snowflake Postgres, a `walsender` uses a logical replication slot to [decode the write-ahead log (WAL) into row-level inserts, updates, and deletes](https://www.snowflake.com/en/blog/engineering/postgres-to-snowflake-replication-mirroring/). About every 15 seconds, the `snowflake_cdc` worker uses [`pg_lake`](https://github.com/Snowflake-Labs/pg_lake) to write a batch to per-table `$changes` logs in Iceberg. It also records which batches are ready in a metadata log called the *metalog*. The same Postgres instance that serves the application does the decoding and batching.
+
+On the Snowflake side, a scheduled task reads the metalog and applies pending batches to the target tables. [Changes from the same Postgres transaction become visible together](https://docs.snowflake.com/en/user-guide/snowflake-postgres/postgres-data-mirroring#transactional-guarantees) across tables in the mirror with a default [interval of 10 minutes](https://docs.snowflake.com/en/user-guide/snowflake-postgres/postgres-data-mirroring-create#step-3-create-the-mirror).
+
+Snowflake’s `$live` view combines the target table with pending changes from its Iceberg change log when a query runs. With default settings, Snowflake documents [about 30 seconds](https://docs.snowflake.com/en/user-guide/snowflake-postgres/postgres-data-mirroring-performance#how-mirroring-works) from write to visibility through `$live`, independent of when the apply task merges those changes into the target table.
+
+For context, in our ClickHouse delivery benchmark, the median time from Postgres commit acknowledgment to a response showing all five changes was **592 ms**. Snowflake notes that [`$live` can briefly show only some of the changes from a transaction](https://docs.snowflake.com/en/user-guide/snowflake-postgres/postgres-data-mirroring-query#query-at-low-latency-with-live).
+
+![Snowflake stages logically decoded changes in Iceberg. A task applies them to target tables, while the $live view combines targets with pending changes.](https://clickhouse.com/uploads/follow_the_wal_snowflake_638e254ea4.png)
+
+A `$live` query reads the changes still waiting to be applied. As that backlog grows, the query has more rows to scan, which can increase its cost.
+
+A lag of about 30 seconds means, in practice, that an agent querying the analytical layer right after a batch of operations on Postgres will query stale data.
+
+## Databricks builds around one durable copy {#databricks_builds_around_one_durable_copy}
+
+Databricks takes a different approach and relies on a single durable copy of the data shared by both the operational and analytical engines. When an application writes to Postgres in Lakebase, the commit becomes durable once a quorum of [SafeKeeper nodes](https://www.databricks.com/blog/lakebase-ltap-rethinking-database-storage#scaling-writes-wal-becomes-safekeeper) has recorded it in the WAL. The PageServer replays that log to bring the Postgres pages up to date. Postgres serves reads from its local caches when it can and [fetches pages from the PageServer on a cache miss](https://www.databricks.com/blog/built-object-storage-served-cache).
+
+During compaction, the PageServer [converts changed pages from rows to Parquet](https://www.databricks.com/blog/lakebase-ltap-rethinking-database-storage#materializing-in-columnar-form) and writes them to object storage. Lakebase and Lakehouse//RT read the same logical dataset. Lakehouse//RT on Lakebase is in [Beta](https://docs.databricks.com/aws/en/oltp/projects/query-lakehouse-rt).
+
+![A SafeKeeper quorum makes WAL durable. The PageServer replays it and writes Parquet. Lakehouse//RT merges that Parquet with recent page versions at the requested snapshot.](https://clickhouse.com/uploads/follow_the_wal_databricks_beta_5289a96687.png)
+
+What happens if an agent runs an analytical query before the write reaches Parquet?
+
+Lakehouse//RT asks Postgres for its current log sequence number (LSN), which marks the point in the WAL the query should read as of. It scans the Parquet data already in object storage and [fetches and merges newer page versions from the PageServer](https://docs.databricks.com/aws/en/oltp/projects/ltap-overview#purpose-built-engines) up to that cutoff.
+
+The fetch and merge add work at query time. How much they affect query latency depends on how many of the pages the query needs have changed since compaction. Databricks describes the read path and Parquet materialization, with no published latency benchmark comparable to the test we described above.
+
+## Closing thoughts on the approaches {#closing_thoughts_on_the_approaches}
+
+### How the three platforms compare
+
+In this article we saw how a  Postgres write takes a different path to analytics on each platform.  The table below summarizes where that work happens, when the data becomes visible, and what the query still has to do.
+
+|   | ClickHouse | Snowflake Data Mirroring | Databricks Lakebase |
+| :---- | :---- | :---- | :---- |
+| **WAL processing** | Physical WAL decoded off the Postgres primary using WalShadow | Logical WAL decoded on source Postgres | Lakebase PageServer replays the physical WAL |
+| **What queries read** | Native ClickHouse tables | Iceberg tables plus pending changes in `$live` | Parquet plus recent PageServer updates |
+| **Freshness** | Sub-second measured freshness | About 30 seconds | No comparable response timing documented |
+| **Query-time extra work** | None | Combines the target with pending Iceberg changes | Merges recent PageServer pages with Parquet |
+| **Availability** | [WalShadow is in private preview](https://clickhouse.com/docs/products/managed-postgres/sync-to-clickhouse/walshadow) | [Generally available](https://docs.snowflake.com/en/release-notes/2026/other/2026-10-15-postgres-data-mirroring-ga) | [Beta](https://docs.databricks.com/aws/en/oltp/projects/query-lakehouse-rt) |
+
+Snowflake and Databricks both do some work at query time to include recent Postgres writes. Their documentation describes how each system does it, but it's left unclear how much extra work it actually does. We haven't benchmarked the systems to precisely measure this.
+
+However, we did compare ClickHouse Cloud against Snowflake and Databricks on the real-time analytics use case with CostBench which asked a related question on a different workload: How efficiently can each platform serve fresh answers while data is still arriving? We continuously ingested stock quotes and ran analytical queries throughout, measuring data preparation cost, query cost, and query runtime, and ClickHouse Cloud delivered better end-to-end performance per dollar than the [Snowflake](https://clickhouse.com/blog/clickhouse-vs-snowflake-real-time-performance-per-dollar) and [Databricks](https://clickhouse.com/blog/clickhouse-vs-databricks-real-time-performance-per-dollar) stacks we tested.
+
+### Sharing Postgres data across engines
+
+Open table formats let teams query operational data from different engines. Snowflake stages changes in Iceberg and offers Iceberg mirror tables. Databricks materializes Lakebase data in a form that other engines can read through Delta Lake or Iceberg.
+
+WalShadow replicates Postgres changes into native ClickHouse tables for low-latency queries. To close the gap with Databricks and Snowflake on data interoperability, it’s good to know that teams can use a scheduled materialized view to publish changes from native ClickHouse tables to an [Apache Iceberg table](https://clickhouse.com/docs/guides/use-cases/data-warehousing/getting-started/writing-data) registered in a shared catalog. ClickHouse also [partially supports Delta Lake](https://clickhouse.com/docs/reference/engines/table-engines/integrations/deltalake#insert-data).
+
+The delivery agent can query the updates as soon as they reach ClickHouse and use the answer to make its next decision. Other teams can query the published lake copy through their own tools as it refreshes.
+
+## Conclusion {#conclusion}
+
+Making operational data available to the analytical engine at agent speed is critical for AI-driven workflows. At ClickHouse, we built an open benchmark to help you measure that latency at scale. We hope you’ll give it a try in your own deployment and see how your results measure up against your SLA.
+
 
 ---
 
