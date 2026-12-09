@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-08T17:46:08.596439Z",
+  "last_sync": "2026-12-09T20:05:25.769961Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6408,9 +6408,39 @@
       "pub_date": "2026-12-07T00:00:00+00:00",
       "file_path": "blogs/2026-12-07-what-s-new-in-clickstack-november.md",
       "processed_at": "2026-12-08T17:46:08.454319Z"
+    },
+    "https://clickhouse.com/blog/clickhouse-grafana-plugin-4-25": {
+      "title": "What’s new in the ClickHouse Grafana plugin 4.25",
+      "pub_date": "2026-12-09T17:35:26+00:00",
+      "file_path": "blogs/2026-12-09-what-s-new-in-the-clickhouse-grafana-plugin-4-25.md",
+      "processed_at": "2026-12-09T20:05:24.711778Z"
+    },
+    "https://clickhouse.com/blog/why-postgres-synchronous-replication-doesnt-have-to-cost-3x": {
+      "title": "Why Postgres synchronous replication doesn't have to cost 3x",
+      "pub_date": "2026-12-09T17:32:58+00:00",
+      "file_path": "blogs/2026-12-09-why-postgres-synchronous-replication-doesn-t-have.md",
+      "processed_at": "2026-12-09T20:05:24.981980Z"
+    },
+    "https://clickhouse.com/blog/profound-agentic-brand-marketing-clickhouse-cloud": {
+      "title": "How Profound powers agentic brand marketing with ClickHouse Cloud",
+      "pub_date": "2026-12-09T16:44:49+00:00",
+      "file_path": "blogs/2026-12-09-how-profound-powers-agentic-brand-marketing-with.md",
+      "processed_at": "2026-12-09T20:05:25.230769Z"
+    },
+    "https://clickhouse.com/blog/tractian-trillion-sensor-readings-clickhouse-cloud": {
+      "title": "How Tractian runs 1.05 trillion sensor readings, and all the analytics around them, on ClickHouse Cloud",
+      "pub_date": "2026-12-09T14:29:44+00:00",
+      "file_path": "blogs/2026-12-09-how-tractian-runs-1-05-trillion-sensor-readings.md",
+      "processed_at": "2026-12-09T20:05:25.455067Z"
+    },
+    "https://clickhouse.com/blog/epilot-clickhouse-data-platform": {
+      "title": "How epilot powers real-time analytics, a customer data lake, and AI agents with the ClickHouse platform",
+      "pub_date": "2026-12-08T00:00:00+00:00",
+      "file_path": "blogs/2026-12-08-how-epilot-powers-real-time-analytics-a-customer.md",
+      "processed_at": "2026-12-09T20:05:25.656193Z"
     }
   },
-  "total_blogs": 1068,
+  "total_blogs": 1073,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",

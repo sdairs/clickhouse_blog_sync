@@ -1,6 +1,789 @@
 # ClickHouse Blogs
-Last updated: 2026-12-08 17:46:08 UTC
-Total blogs: 1068
+Last updated: 2026-12-09 20:05:25 UTC
+Total blogs: 1073
+
+---
+
+## What’s new in the ClickHouse Grafana plugin 4.25
+Published: 2026-12-09T17:35:26+00:00
+URL: https://clickhouse.com/blog/clickhouse-grafana-plugin-4-25
+
+---
+title: "What’s new in the ClickHouse Grafana plugin 4.25"
+date: "2026-12-09T17:35:26.322Z"
+author: "Alex Fedotyev"
+category: "Engineering"
+excerpt: "ClickHouse Grafana plugin v4.25 adds an OpenTelemetry metrics browser, JSON and Map log-field exploration, and smarter SQL completion and formatting."
+---
+
+# What’s new in the ClickHouse Grafana plugin 4.25
+
+Welcome to our December update for the ClickHouse plugin for Grafana. We know the plugin is popular with our users, especially those using ClickHouse for observability, and we aim to share an update with each minor release that covers what's shipped, what we're working on next, and how user feedback is shaping the plugin.
+
+## Continuing the work on everyday investigations {#continuing_the_work_on_everyday_investigations}
+
+In [our previous update](https://clickhouse.com/blog/clickhouse-grafana-plugin-4-20), I wrote about making common investigations easier in the ClickHouse Grafana plugin, with SQL available whenever you need it. In this release, we continue that work with improvements to exploring metrics, investigating structured logs, and editing SQL.
+
+For OpenTelemetry metrics, we focused on making it easier to find a metric and turn it into a useful chart. Previously, this required knowing which table stored the metric, understanding its type, and choosing an appropriate calculation, such as a rate for a counter. The new metrics browser in 4.25 helps you discover available metrics and select suitable functions, so you can start charting without first assembling the SQL yourself.
+
+For logs, we focused on making the context inside JSON and Map payloads easier to investigate. Useful details such as a service name or HTTP status code can be difficult to discover when they sit inside a larger payload. You can now expose these as fields in Explore, inspect their values, and use them to filter your results.
+
+When an investigation calls for SQL, we now help you build and refine the query. Completion provides more useful suggestions as you work with JSON paths and multi-stage queries, while improved formatting preserves Grafana macros and ClickHouse syntax.
+
+## Contributors {#contributors}
+
+Thank you to everyone using the plugin, sharing feedback, reporting issues, and contributing code. Your input helps us identify where investigations get awkward and decide what to improve next. We remain grateful for our ongoing collaboration with Grafana Labs.
+
+[aangelisc](https://github.com/aangelisc), [adamyeats](https://github.com/adamyeats), [ajaykr0905](https://github.com/ajaykr0905), [akkikumar72](https://github.com/akkikumar72), [alex-fedotyev](https://github.com/alex-fedotyev), [alyssajoyner](https://github.com/alyssajoyner), [AndreZiviani](https://github.com/AndreZiviani), [beejeebus](https://github.com/beejeebus), [benjamin-awd](https://github.com/benjamin-awd), [bossinc](https://github.com/bossinc), [codyconfer](https://github.com/codyconfer), [dgiagio](https://github.com/dgiagio), [fabrizio-grafana](https://github.com/fabrizio-grafana), [gedaliakliger](https://github.com/gedaliakliger), [helmipradita](https://github.com/helmipradita), [itsmylife](https://github.com/itsmylife), [jcolladokuri](https://github.com/jcolladokuri), [karl-power](https://github.com/karl-power), [katebrenner](https://github.com/katebrenner), [ktw4071](https://github.com/ktw4071), [lchabert](https://github.com/lchabert), [loglapa](https://github.com/loglapa), [lwandz13](https://github.com/lwandz13), [matdevdug](https://github.com/matdevdug), [matthewhudsonedb](https://github.com/matthewhudsonedb), [mattvella07](https://github.com/mattvella07), [navneet83](https://github.com/navneet83), [OneCyrus](https://github.com/OneCyrus), [Raffa182](https://github.com/Raffa182), [ringerc](https://github.com/ringerc), [ryanmorris708](https://github.com/ryanmorris708), [samjewell](https://github.com/samjewell), [sasklacz](https://github.com/sasklacz), [SpencerTorres](https://github.com/SpencerTorres), [Vanshul97](https://github.com/Vanshul97)
+
+## From a metric name to a useful chart {#from_a_metric_name_to_a_useful_chart}
+
+If you're sending OpenTelemetry metrics to ClickHouse, the data is already available for analysis. Turning it into a chart in Grafana, however, has historically required understanding how the exporter stores it. By default, different metric types are stored in separate tables, with any query needing to reflect what the selected metric represented. A latency histogram such as `rpc.server.duration`, for example, also counts the requests it measures. Charting that count as requests per second takes a query like this:
+
+<div style="max-height: 400px; overflow-y: auto;" tabindex="0" aria-label="SQL example: request rate by service">
+
+<pre><code type='click-ui' language='sql'>
+WITH
+    toIntervalSecond(greatest($__interval_s, 120)) AS bucket_interval,
+
+    bucket_samples AS
+    (
+        SELECT
+            toStartOfInterval(toDateTime(TimeUnix), bucket_interval) AS time,
+            ServiceName,
+            cityHash64(
+                ResourceAttributes, ScopeName, ScopeAttributes, Attributes
+            ) AS series_id,
+            any(AggregationTemporality = 1) AS is_delta,
+            argMin(toFloat64(Count), TimeUnix) AS first_count,
+            argMax(toFloat64(Count), TimeUnix) AS last_count,
+            min(TimeUnix) AS first_sample_time,
+            max(TimeUnix) AS last_sample_time,
+            if(
+                is_delta,
+                sum(toFloat64(Count)),
+                if(
+                    last_count &gt;= first_count,
+                    last_count - first_count,
+                    deltaSumTimestamp(
+                        toFloat64(Count),
+                        toUnixTimestamp64Nano(toDateTime64(TimeUnix, 9))
+                    )
+                )
+            ) AS bucket_count_delta,
+            if(
+                is_delta,
+                sum(
+                    if(
+                        StartTimeUnix &gt; toDateTime(0)
+                            AND StartTimeUnix &lt; TimeUnix,
+                        dateDiff('millisecond', StartTimeUnix, TimeUnix),
+                        0
+                    ) / 1000
+                ),
+                dateDiff(
+                    'millisecond', first_sample_time, last_sample_time
+                ) / 1000
+            ) AS bucket_seconds
+        FROM otel.otel_metrics_histogram
+        WHERE MetricName = 'rpc.server.duration'
+            AND ServiceName = 'checkout'
+            AND TimeUnix &gt;= subtractSeconds(
+                $__fromTime, greatest($__interval_s, 600)
+            )
+            AND TimeUnix &lt;= $__toTime
+        GROUP BY
+            time,
+            ServiceName,
+            series_id,
+            if(AggregationTemporality = 1, toDateTime(0), StartTimeUnix)
+    ),
+
+    samples_with_previous AS
+    (
+        SELECT
+            *,
+            lagInFrame(toNullable(last_count))
+                OVER series_window AS previous_count,
+            lagInFrame(toNullable(last_sample_time))
+                OVER series_window AS previous_sample_time
+        FROM bucket_samples
+        WINDOW series_window AS (
+            PARTITION BY series_id
+            ORDER BY first_sample_time
+            ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+        )
+    ),
+
+    series_totals AS
+    (
+        SELECT
+            time,
+            ServiceName,
+            sum(
+                bucket_count_delta + if(
+                    NOT is_delta AND previous_count IS NOT NULL,
+                    if(
+                        first_count &gt;= previous_count,
+                        first_count - previous_count,
+                        first_count
+                    ),
+                    0
+                )
+            ) AS count_delta,
+            sum(
+                bucket_seconds + if(
+                    NOT is_delta AND previous_count IS NOT NULL,
+                    dateDiff(
+                        'millisecond', previous_sample_time, first_sample_time
+                    ) / 1000,
+                    0
+                )
+            ) AS elapsed_seconds
+        FROM samples_with_previous
+        WHERE time &gt;= toStartOfInterval(
+            toDateTime($__fromTime), bucket_interval
+        )
+        GROUP BY time, ServiceName, series_id
+    )
+
+SELECT
+    time,
+    ServiceName,
+    sum(count_delta / nullIf(elapsed_seconds, 0)) AS `rpc.server.duration`
+FROM series_totals
+GROUP BY time, ServiceName
+ORDER BY time;
+</code></pre>
+
+</div>
+
+These table layouts are designed for efficient storage and analysis of each metric type. Even after choosing the right table, though, writing the SQL for a chart would be difficult. Calculating a rate may require handling counter resets and processing each series before combining the results. Tools such as ClickStack's metrics explorer and query builder handle these details for you, translating your selections into the appropriate SQL. In Grafana, we wanted to make that same process easier.
+
+Thanks to a community contribution from [Daniel Gut](https://github.com/OneCyrus), this process is now much easier with a new [metrics browser](https://github.com/grafana/clickhouse-datasource/pull/2282) that helps you find a metric and choose how to visualize it. To get started, simply configure a **Single source**, select **Metrics**, and choose the database containing your OpenTelemetry metrics. The plugin then queries the appropriate exporter table for the metric you select, without requiring schema changes to the supported exporter tables.
+
+![](https://clickhouse.com/uploads/01_metrics_source_config_28676e2b26.png)
+
+In Explore, you can then browse the available metrics and see their type, unit, and description. This gives you the context to choose a metric before building a query. Once you've selected one, the editor offers functions appropriate to its type.
+
+![](https://clickhouse.com/uploads/02_metrics_browser_4e2033961f.png)
+
+For example, you can select a request counter, choose a rate calculation, and group the results by `ServiceName` to compare traffic across services. From there, filter to a particular service or instance, using value suggestions to find the labels you need. The plugin generates the SQL for these selections.  
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/03_metrics_rate_by_service_5592156e93.mp4" type="video/mp4" />
+</video>
+
+
+
+The calculations also account for details that are easy to miss when writing the query yourself, and typically involve complex SQL to get it right. Rates handle counter resets and cumulative or delta data, with processing applied to each series before results are aggregated across series.
+
+You can use these metrics in dashboards too. Label-values variables let you make a panel reusable across services or instances. For conventional histograms, selecting the Heatmap function in a dashboard **Heatmap** panel lets you inspect how a distribution changes over time, such as whether request durations become more spread out during a busy period.
+
+![](https://clickhouse.com/uploads/04b_heatmap_panel_editor_fe723add7a.png)
+
+Note: The Heatmap function is only offered in dashboards. Explore has no heatmap view, so a heatmap query opened there shows quantiles instead.
+
+We think this is a huge step forward for exploring OpenTelemetry metrics in Grafana with ClickHouse. We're sure many of you will join us in saying a big thank you to Daniel for making it possible.
+
+## Exploring the fields inside your logs {#exploring_the_fields_inside_your_logs}
+
+Application logs often contain useful details such as an HTTP status code, a request path, or a customer ID inside a JSON or Map column. These can help you narrow down an investigation, but finding them in Explore has been awkward. 
+
+The plugin already exposed OpenTelemetry attributes as individual fields, while other JSON and Map columns appeared as a single value. You could query their contents in ClickHouse, but the individual fields weren't available to browse in the same way.
+
+![](https://clickhouse.com/uploads/11b_otel_attributes_with_fields_list_7fe4bcd54e.png)
+
+In 4.25, we [extend that support to your own JSON and Map columns](https://github.com/grafana/clickhouse-datasource/pull/2312). To get started, simply add the columns under **Attribute columns** in your data source's logs configuration. The plugin then exposes their keys and nested paths as individual fields in Explore.
+
+![](https://clickhouse.com/uploads/05_attribute_columns_config_1764f93f0a.png)
+
+For example, suppose your logs include a JSON column called `attributes` that stores HTTP details. After adding that column, paths such as `attributes.http.status_code` appear in the **Fields** list and when you expand a log row. You can inspect the values alongside the log message and use them to filter your results.
+
+![](https://clickhouse.com/uploads/06_log_fields_before_after_4d698593b9.png)
+
+If you find a request with a status code of `500`, you can select **Filter for value** to see other logs with that status. From there, you might narrow the results to a particular request path. You can follow the details you find in the logs without first writing a query for each field.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/07_log_filter_for_value_ced9fd63a4.mp4" type="video/mp4" />
+</video>
+
+
+
+For larger payloads, you can also use [**Excluded paths**](https://grafana.com/docs/plugins/grafana-clickhouse-datasource/latest/configure/#logs-configuration) to keep fields you don't need out of the list. Excluding a parent path also excludes the fields beneath it. These paths remain available to query in ClickHouse; the setting only controls which fields appear in Explore.
+
+Shout-out to [Navneet Kumar](https://github.com/navneet83) for the original contribution that made this possible!
+
+## A little more help when writing SQL {#a_little_more_help_when_writing_sql}
+
+While we continue to invest in making the Grafana experience for ClickHouse simpler and easier, sometimes an investigation calls for more involved SQL. You might want to calculate an error rate, combine data from several tables, or build on a query you already use. In 4.25, we focused on making this easier, with better suggestions as you type and more reliable formatting in the SQL editor.
+
+When working with JSON, knowing the column name is only the start. You also need to know which paths it contains and their types. Previously, typing `attributes` could leave you with suggestions for functions and macros, but nothing from the JSON itself. The editor now [suggests paths inside JSON columns](https://github.com/grafana/clickhouse-datasource/pull/2206), along with their types, so you can find fields such as `attributes.http.status_code` as you write the query. This works for any JSON column in the table you query, with no extra setup. It uses the **Suggest Map keys and JSON paths** setting, which is on by default.
+
+![](https://clickhouse.com/uploads/08_json_path_suggestions_64db5cdf8d.png)
+
+For longer queries, it's also often useful to break the work into named steps using common table expressions, or CTEs. You might filter your logs in one step, calculate counts by service in another, and use those results in the final query. Previously, column suggestions could disappear when working inside a CTE or querying its results.
+
+The editor now [follows those steps and suggests the columns they expose](https://github.com/grafana/clickhouse-datasource/pull/2320), including the aliases each CTE defines. Suggestions also work while you're still writing a CTE, before you've added the final `SELECT`.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/09_cte_column_suggestions_15be068699.mp4" type="video/mp4" />
+</video>
+
+
+
+We've also [improved SQL formatting](https://github.com/grafana/clickhouse-datasource/pull/2317). Previously, formatting could insert a space into a Grafana macro and leave a working query unable to run. Queries containing backtick-quoted column names or variables such as `${service:singlequote}` could also remain unformatted.
+
+Finally, the formatter now understands ClickHouse syntax and preserves Grafana macros and variables. You can use **Format query** to tidy up a longer query while keeping expressions such as `$__timeFilter(Timestamp)` intact.
+
+## A few smaller improvements {#a_few_smaller_improvements}
+
+We've also made a few smaller changes that are worth calling out, mostly focused on removing friction and making the experience just that bit smoother.
+
+Changing a filter previously meant removing it and adding it again. In the compact query builder, you can now [click an existing filter to edit it](https://github.com/grafana/clickhouse-datasource/pull/2118), change its value or operator, and select **Update**. This makes it easier to try a different service or status code as you investigate.
+
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/10_edit_filter_d09e883d11.mp4" type="video/mp4" />
+</video>
+
+
+
+In the classic query builder, entering a service or operation name meant knowing the exact value to type. The builder now [suggests values for string filters](https://github.com/grafana/clickhouse-datasource/pull/2202), taking your other filters into account. For example, after selecting a service in a trace query, the suggestions for `SpanName` show operations from that service.
+
+For dashboards that switch between environments, following a trace ID could previously take you to the data source's default database, even if you were looking at a different one. You can now [use dashboard variables to choose the tables opened by **View trace** and **View logs**](https://github.com/grafana/clickhouse-datasource/pull/2197). The bundled OpenTelemetry dashboards use these variables to keep the links aligned with the selected database.
+
+We've also [fixed an issue with scrolling through busy logs](https://github.com/grafana/clickhouse-datasource/pull/2297). When many entries arrived within the same second, scrolling could stop even though more logs were available. The generated log queries now use more precise time boundaries to keep loading older entries.
+
+Finally, a successful connection test could previously hide a mistake in your logs or traces table name. For **single-source** logs and traces configurations, [**Save & test** now reports a missing database or table](https://github.com/grafana/clickhouse-datasource/pull/2356), helping you catch those mistakes during setup.
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3336-get-started-today-sign-up&utm_blogctaid=3336)
+
+---
+
+---
+
+## Why Postgres synchronous replication doesn't have to cost 3x
+Published: 2026-12-09T17:32:58+00:00
+URL: https://clickhouse.com/blog/why-postgres-synchronous-replication-doesnt-have-to-cost-3x
+
+---
+title: "Why Postgres synchronous replication doesn't have to cost 3x"
+date: "2026-12-09T17:32:58.915Z"
+author: "Andrey Chudnovskiy and Gülçin Yıldırım Jelínek"
+category: "Engineering"
+excerpt: "ClickHouse Managed Postgres uses a lightweight WalListener alongside one standby to provide synchronous high availability with zero data loss, lower compute costs, and NVMe performance."
+---
+
+# Why Postgres synchronous replication doesn't have to cost 3x
+
+Synchronous HA with one standby is now in public beta for ClickHouse Managed Postgres. Zero-data-loss Postgres across availability zones usually means paying for three full servers; with this option, you need only a primary and one standby. It provides the durability and availability guarantees of our two-standby option at a lower cost and using less capacity, without slowing down NVMe-backed Postgres.
+
+**What it is:** A primary, one full standby, and a lightweight WAL persistence component we call WalListener. The WalListener is a lightweight container running on a small fraction of primary vCPU (typically about 1/16 of the primary's vCPUs, up to 2 vCPUs), that receives the WAL stream and fsyncs it before acknowledging a commit. It doesn't run a full Postgres engine, which is where most of the cost and capacity savings come from.
+
+This post explains how it works and how we kept the NVMe speed and throughput for Postgres.
+
+## Why two standbys is the standard {#why_two_standbys_is_the_standard}
+
+Two standbys is the most common option for a cross-AZ high availability experience. Many cloud PaaS PostgreSQL services support it, and open source Kubernetes Postgres operators recommend two standbys as the default high availability deployment.
+
+The high availability journey in relational database systems started with a single standby, supported by Oracle, SQL Server, and other enterprise players for many years. With a two-server setup, a standby failure or network partition forces a [partition decision](https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/): block write transactions (lose availability) or acknowledge it on one node only (risk durability and consistency).
+
+Switching from two to three servers, spread across failure domains (e.g., cloud deployments are VMs, hosts, racks, or a whole availability zone), eliminates the single-standby limitation. Now the system can sustain the failure of one domain and continue operating without losing availability and durability guarantees by requiring a quorum in which a commit is acknowledged once two of the three nodes have durably written the WAL. Thus one failure never blocks writes and at least one standby has every acknowledged commit so that it can take over if the primary fails.
+
+Two standbys also improve the latency and throughput for synchronous replication, as described in a previous post: [PostgresBench: Measuring the impact of High Availability on Managed Postgres performance](https://clickhouse.com/blog/postgresbench-ha).
+
+However, two standbys come with increased costs:
+
+* **Higher compute cost:** A second standby makes multi-AZ durability with zero [RPO](https://en.wikipedia.org/wiki/IT_disaster_recovery#Recovery_Point_Objective) more expensive, exceeding the price offered by shared-storage deployments.  
+* **Multi-AZ capacity requirement:** Many public cloud regions face severe capacity shortages, so allocating compute in three different AZs takes longer.
+
+## Replacing the second standby {#replacing_the_second_standby}
+
+When both standbys are fully functional PostgreSQL servers, each one does all of the following:
+
+1. Persists WAL locally, acknowledging it to the primary so it can consider the transaction durable.  
+2. Replays the changes and materializes all Postgres database objects.  
+3. Remains ready to step up as a primary when promoted.
+
+The first point ensures data durability; the others allow the server to become primary. For two standbys across different AZs, the second standby does all this work to cover the extremely unlikely scenario of two failure domains going down.
+
+A reasonable trade-off is to allow one hot standby to do full PostgreSQL work while the other focuses solely on WAL persistence. This setup maintains full multi-AZ durability guarantees and keeps redundancy to sustain the failure of any single component without losing the availability or a write quorum.
+
+The idea of separating WAL persistence from the rest of Postgres processing is not new:
+
+* PostgreSQL has shipped the `pg_receivewal --synchronous` mode designed to support durability improvements since PostgreSQL 9.5 (as `pg_receivexlog` until PostgreSQL 10).  
+* Shared-storage PostgreSQL offerings, such as Amazon Aurora, Databricks Lakebase, and Azure HorizonDB, separate WAL persistence from other database work and replicate it across failure domains.
+
+We’re introducing this option for Postgres deployments running on locally attached NVMe disks. Single-standby HA on [ClickHouse Managed Postgres](https://clickhouse.com/cloud/postgres) maintains sub-millisecond commit times, faster page access, and other local NVMe disk advantages, while dramatically reducing the cost of uncompromised durability. 
+
+![](https://clickhouse.com/uploads/postgres_sync_replication_dec2026_image1_f1453841a5.gif)
+
+## WalListener {#wallistener}
+
+WalListener is a lightweight component we built for synchronous HA with one standby. We built it to ensure the durability of the Postgres WAL stream at minimal compute cost, without latency or throughput trade-offs.
+
+WAL segments are persisted on the listener's container drive. We use locally attached NVMe, so commit latency and throughput remain consistently under 1ms, even when the standby is degraded.
+
+WalListener can run on isolated VMs or Kubernetes operators. For ClickHouse Managed Postgres we opted for the Kubernetes operator, which:
+
+1. Keeps costs low, allowing us to offer a single standby HA option for price sensitive use cases, where multi-AZ, instant durability is nonetheless a hard requirement.  
+2. Allows dynamic placement of the listeners on the availability zones alternative to the primary and standby. If a replacement standby lands on the same AZ as the WalListener, the operator moves the listener to a different zone.  
+3. Maintains isolation with reasonably-guaranteed resources and limits based on server size.
+
+We’ll cover the internals of WalListener in a future post, along with the open source release of the codebase.
+
+## Fault tolerance with WalListener {#fault_tolerance_with_wallistener}
+
+In this section, we review how one standby and WalListener reacts to system failures to guarantee data durability and minimize disruptions when a failure occurs. In **normal operation**, WalListener runs in **two-acker mode**: the standby and WalListener both receive the WAL stream, and the primary confirms a commit as soon as either of them acknowledges it.
+
+### What happens in the event of a network blip on the standby?
+
+WalListener continues acknowledging WAL records, maintaining throughput. 
+
+The listener also learns from the primary that the standby has disconnected, and switches to **sole-acker mode**, where it is the only node acknowledging commits:
+
+* WalListener stops batching fsyncs and acknowledges each WAL record as soon as it’s on disk, to maintain sub-millisecond commits.  
+* The Kubernetes operator holds off node drains, cluster upgrades and listener upgrades while the listener is in solo-acker mode.
+
+![](https://clickhouse.com/uploads/postgres_sync_replication_dec2026_standby_network_v2_1cf32149dc.gif)
+
+When the standby recovers, it catches up with the primary on its own, without involvement of any external control plane components. The WalListener moves back to **two-acker mode**.
+
+### What happens if the primary fails while the standby is ahead?
+
+![](https://clickhouse.com/uploads/postgres_sync_replication_dec2026_standby_ahead_v2_1b326ea6e5.gif)
+
+When the primary fails, the control plane compares the standby's LSN with WalListener's. The primary confirms a commit only after one of them has acknowledged it, so if the standby is at or ahead of WalListener, it already has every acknowledged transaction. The standby is promoted right away, nothing needs to be uploaded, and no acknowledged commit is lost. WalListener then reconnects to the new primary and keeps acknowledging commits, in sole-acker mode until a new standby comes up.
+
+### What happens if the primary fails while the standby is behind?
+
+![](https://clickhouse.com/uploads/postgres_sync_replication_dec2026_standby_behind_v2_fe7e6dd88c.gif)
+
+WalListener detects the primary failure and uploads the accumulated WAL segments to the archive. Failover machinery has the standby replay the uploaded WAL then promotes it without losing the most recent transactions.
+
+### What if the standby never recovers?
+
+WalListener continues operating in **sole-acker mode** until a new standby comes up.
+
+### What if the primary fails while no hot standby is ready?
+
+This is highly unlikely, but it does mean downtime while a new primary comes up. WalListener still uploads the failed primary’s WAL, so the new primary will recover with the latest acknowledged transactions.
+
+## Summary {#summary}
+
+Synchronous HA with one standby is an important addition to ClickHouse Managed Postgres deployment options. Along with Async HA, it gives customers a choice between two replication models. Asynchronous replication confirms a commit before the standby has received it, which keeps commits fast, but the most recent transactions may not have reached the standby yet if it has to take over. Synchronous replication waits for that confirmation, giving a full durability guarantee with zero RPO.
+
+For business-critical workloads that need the strongest availability, we still recommend two standbys. With two, a hot standby is still ready when one fails, and you stay protected during a prolonged zone outage, when provisioning replacements can be slow.
+
+Synchronous HA with one standby is now available in public beta in all ClickHouse Managed Postgres public regions across AWS and GCP. Try it today in ClickHouse Cloud by selecting one standby with synchronous replication when you provision a database, or later from its Settings page. The [high availability docs](https://clickhouse.com/docs/products/managed-postgres/high-availability) cover all the options.
+
+*Thanks to our colleagues David Wheeler and Manan Gupta for their extensive review of this post.*
+
+---
+
+## Get started with ClickHouse Managed Postgres today
+
+Interested in seeing how ClickHouse Managed Postgres works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?intent=pg&loc=blog-cta-3335-get-started-with-clickhouse-managed-postgres-today-sign-up&utm_blogctaid=3335)
+
+---
+
+---
+
+## How Profound powers agentic brand marketing with ClickHouse Cloud
+Published: 2026-12-09T16:44:49+00:00
+URL: https://clickhouse.com/blog/profound-agentic-brand-marketing-clickhouse-cloud
+
+---
+title: "How Profound powers agentic brand marketing with ClickHouse Cloud"
+date: "2026-12-09T16:44:49.737Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Profound rebuilt Prompt Volumes on ClickHouse Cloud’s full-text search, returning any keyword in under a second, cutting pre-processing from 24 hours to six, and saving mid-six-figures a year."
+---
+
+# How Profound powers agentic brand marketing with ClickHouse Cloud
+
+## Summary
+
+- Profound rebuilt Prompt Volumes, one of its core features, with ClickHouse Cloud's full-text search, replacing a pre-computed pipeline with on-the-fly queries.
+- Full-text search reduced P50 latency on on-the-fly queries by up to 99% and removed the old system's three-token keyword limit, returning any keyword in under a second.
+- The move cut pre-processing time from 24 hours to six and delivered mid-six-figures in annualized savings.
+
+Shopping behavior has shifted wildly in the last few years. Today, 6 in 10 Americans rely on AI when making purchasing decisions, with [$750 billion expected to flow through AI-powered search by 2028](https://www.mckinsey.com.br/capabilities/growth-marketing-and-sales/our-insights/new-front-door-to-the-internet-winning-in-the-age-of-ai-search). As hundreds of millions of people use Answer Engines to research products and brands, the question of how companies show up has become its own discipline.
+
+[Profound](https://www.tryprofound.com/) is the fastest-growing AI marketing platform used by 20% of the Fortune 500. It is the workbench where marketers research, write, report, and collaborate with their AI Marketer to ensure their brand is chosen by Answer Engines.
+
+
+
+[Watch on YouTube](https://youtube.com/watch?v=7mpcHp94J1s)
+
+One of Profound's core data products that feeds their AI Marketer is [Prompt Volumes](https://www.tryprofound.com/features/prompt-volumes), which uncovers the keywords and topics showing up in AI conversations. It sits on a corpus of roughly 1.3 billion real user conversations, giving marketing teams directional insight into the questions their audience is putting to AI, so they can prioritize content where it stands to drive the most visibility.
+
+> "Profound is powering the agentic marketing era. We're your partner for the biggest marketing opportunity in history, and we're powered by ClickHouse." - Dimas Torres Llorca, Member of Technical Staff, Profound
+
+We caught up with Dimas Torres Llorca, Member of Technical Staff, and Siddharth Chandrappa, Data Scientist, to learn how they rebuilt Prompt Volumes using ClickHouse Cloud's [full-text search](https://clickhouse.com/docs/engines/table-engines/mergetree-family/textindexes), replacing an unsustainable, pre-computed pipeline that took 24 hours to refresh with one that calculates results on the fly in under a second at a fraction of the cost.
+
+## Limits with previous cloud data warehouse to pre-compute everything
+
+Founded in 2024 and already serving 20% of the Fortune 500, Profound prides itself on delivering a best in class product experience. The team was dedicated to finding a solution to hold over a billion user conversations inside Prompt Volumes while growing it 50% quarter-on-quarter.
+
+"It's a fundamentally different analytics problem than anything that came before it," Dimas says. "Data is massive, the queries are unpredictable, and the users, which increasingly are AI marketing agents running autonomously, do not wait. Every second of latency and every dollar of pre-processing overhead compounds at scale. The business simply couldn't grow if the infrastructure couldn't keep up."
+
+Part of what makes the data hard is the nature of the conversations themselves. Unlike a traditional search query, where someone types "best running shoes" and gets a filtered result set, people tend to be more specific and personal with LLMs. They might ask, "What are the best running shoes for my honeymoon with my partner when we go to Greece and want to go hiking through the mountains?" The breadth of those conversations, and the breadth of content needed to answer them, is far larger than it was under traditional search. The data itself is also messy, with phrasing, language, and spelling varying widely across prompts.
+
+To serve keyword trends over time and across demographic dimensions, Profound originally pre-computed every possible combination upfront. As Siddharth explains, that meant calculating match metrics for hundreds of millions of keyword permutations, sliced by time and audience, across the full corpus of conversations. For a prompt like "buy car insurance," the system had to determine for each conversation whether the words appeared together as an exact match, appeared but not contiguously as a phrase match, or didn't qualify at all.
+
+The team built a multi-step distributed compute framework to handle the algorithmic and memory load, but it came with major technical challenges. Pre-processing cost with their previous cloud data warehouse was expensive and was still only viable for queries up to three tokens; anything longer (e.g. "best running shoes for X") couldn't be supported as the combinatorial cost was too high. As AI agents began using the platform at scale, query volume grew exponentially, making the batch model structurally unworkable. Anything not pre-computed fell back to an on-the-fly query that scanned every prompt for the candidate keyword, taking up to 2.5 minutes to return.
+
+At its core, the old approach required knowing the questions in advance. But Profound's users don't work that way, and neither do the agents they deploy. "We knew we needed a more efficient way to calculate these metrics on the fly," Siddharth says.
+
+## Rebuilding Prompt Volumes with full-text search
+
+[ClickHouse Cloud](https://clickhouse.com/cloud) already powered much of the Profound platform. "We did a great deal of benchmarking across a lot of different solutions," Dimas says. "ClickHouse was always the most performant when it came to serving fast, reliable, aggregated data for our consumers."
+
+When [ClickHouse released full-text search](https://clickhouse.com/blog/full-text-search-ga-release), it offered a way to solve the Prompt Volumes problem without adding another system. It builds an inverted index that maps each token to the rows containing it, so instead of scanning every value, ClickHouse can jump straight to the matching rows. Tokenization happens when data is inserted, and the same tokenization is applied to the search string at query time.
+
+> "Full-text search in ClickHouse allowed us to go beyond the limitations of our pre-computed pipeline, diving deeper into the conversations users are having and the insights they're garnering with LLMs." - Dimas Torres Llorca, Member of Technical Staff, Profound
+
+Under the old approach, any keyword that hadn't been pre-computed triggered a full scan of every prompt for that candidate, followed by cohorting, projection, and aggregation. With full-text search, what used to take minutes now happens in under a second. Because results no longer depend on what was prepared ahead of time, "any keyword search, even ones that were never run before in the pre-computation process, returns almost instantly," Dimas says.
+
+Dimas and Siddharth shared some benchmarks showing Prompt Volumes before and after full-text search. It cut P50 latency on on-the-fly queries by 89.98% for two-token keywords and 99.01% for keywords of four tokens or more, with the improvement growing as keywords get longer. Pre-processing time itself dropped 70%, from around 24 hours to six, freeing the data science team to iterate faster.
+
+Now with ClickHouse, the three-token ceiling is gone. Customers are free to search up to seven keywords at once, and longer conversations are no longer truncated, so results reflect the full depth of the data. All told, Profound is seeing mid-six-figures in annualized savings, with compounding returns as the system scales. As Dimas puts it simply, "The results speak for themselves."
+
+## Powering the agentic marketing era
+
+For Profound's business, the impact of full-text search shows up in how the team sells the product and is a perfect example of the team's ethos of being best in class. Because Prompt Volumes once could only return pre-computed keywords quickly, prospects would have to sometimes wait minutes for the on-the-fly query. "Now I'm hearing from salespeople that with sub-second results, they can quickly iterate on the tool and highlight the power of Prompt Volumes, without worrying about latency," Dimas says.
+
+That responsiveness feeds back into their AI Marketer. Marketers now have a teammate that understands instantly how they show up in AI responses, finds the gaps, generates content against them, and measures the results. A single agent querying Prompt Volumes might run against thousands of keywords, intents, and audience segments at once. With full-text search, every query and every agent loop runs against the full depth of the data instantly, computed on demand rather than prepared in advance.
+
+Having now established itself as the fastest-growing AI marketing platform, with an analytics wedge into many of the world's largest companies, Dimas says Profound's next step is to double down on the data quality feeding their AI Marketer. "As the scale of queries hitting the Profound platform increases exponentially," he says, "we need something that can support the back end with that growth, and ClickHouse's full-text search lets us do exactly that."
+
+*See why fast-growing, AI-native companies like Profound choose ClickHouse for real-time analytics at massive scale. [Try ClickHouse Cloud free for 30 days](https://clickhouse.com/cloud).*
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3330-get-started-today-sign-up&utm_blogctaid=3330)
+
+---
+
+---
+
+## How Tractian runs 1.05 trillion sensor readings, and all the analytics around them, on ClickHouse Cloud
+Published: 2026-12-09T14:29:44+00:00
+URL: https://clickhouse.com/blog/tractian-trillion-sensor-readings-clickhouse-cloud
+
+---
+title: "How Tractian runs 1.05 trillion sensor readings, and all the analytics around them, on ClickHouse Cloud"
+date: "2026-12-09T14:29:44.964Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Tractian uses ClickHouse Cloud to power analytics over 1.05 trillion sensor readings, cut a three-hour fleet-wide analysis to under a second, and deliver live operational data to customers."
+---
+
+# How Tractian runs 1.05 trillion sensor readings, and all the analytics around them, on ClickHouse Cloud
+
+## Summary
+
+- Tractian uses ClickHouse to store and reduce more than 1.05 trillion industrial sensor readings and to run the warehouse behind its analytics products.
+- A fleet-wide temperature analysis that took 290,000 queries and about three hours on ScyllaDB runs as a single ClickHouse query in under a second.
+- Its SQL Connector product, built on the ClickHouse warehouse, replaced close to 120 hand-built enterprise reports a year with about three hours of weekly support.
+
+[Tractian](https://tractian.com/en) builds monitoring hardware and the software that runs on top of it for industrial maintenance teams. Its sensors and AI models flag machine failures before they happen, helping over 2,000 U.S. and global manufacturers eliminate unplanned downtime.
+
+That starts with an enormous amount of data. A single asset can produce more than a million readings a day (about a dozen every second), covering the current on each of the motor’s three power phases, voltage, power draw, vibration, temperature, and process variables. “Multiply that across the fleet of devices we run in our customers’ plants,” the team says, “and we get more than a trillion readings so far, with tens of thousands more arriving every second.”
+
+Before ClickHouse, those 1.05 trillion readings lived in ScyllaDB, a wide-column NoSQL database that’s fast at pulling one asset’s data for one window, but slow at anything that looks across the fleet. One routine analysis, a temperature histogram across every sensor for the last month, meant reading hundreds of thousands of partitions individually and assembling the result in memory, about three hours of work. On ClickHouse, it’s a single query that returns in less than three seconds when cold, and under a second once the data is warm.
+
+Today, ClickHouse does two jobs for Tractian. It stores and reduces all of the company’s sensor data, which is what its IoT metrics engine, Aurora, is built on. And it holds the warehouse that every other analytics product reads from, fed in real time from the Postgres and MongoDB instances behind the backend. In this story, we’ll look at how both work.
+
+## Reading sensor data with Aurora
+
+For all the volume Tractian collects, a single raw reading rarely tells you much on its own. As the team puts it, “The useful questions live a level up, like how much energy a machine used over a shift, or how one of its signals behaved across that shift.” Answering them means turning long streams of readings into something compact.
+
+![](https://clickhouse.com/uploads/05_aurora_global_device_ingestion_1_05_trillion_baca1fb09a.png)
+
+*Devices stream readings from everywhere into Aurora, Tractian’s ClickHouse-based metrics engine.*
+
+### Reducing a single series
+
+Take one sensor reporting active power in kW once a second. Over a day, that’s around 86,000 points. What someone really wants from them is usually one number, like how much energy the machine used. Energy is power integrated over time, so the answer is already in the data, spread across the whole series.
+
+![](https://clickhouse.com/uploads/04_daily_power_energy_integral_1_f57538c8c2.png)
+
+*A day of active power readings, integrated into one kWh figure. Energy is the area under the curve.*
+
+The question is where that reduction happens. Pulling all 86,000 points back to a client to add them up moves a lot of data to produce a single value. Instead, Aurora asks ClickHouse to reduce the series and return only the result.
+
+Aurora exposes these reductions as functions, each of which compiles to ClickHouse SQL. A trend becomes [`avg(value)`](https://clickhouse.com/docs/reference/functions/aggregate-functions/avg) grouped by [`toStartOfInterval`](https://clickhouse.com/docs/sql-reference/functions/date-time-functions#toStartOfInterval). Energy becomes a trapezoidal integral built from [`sum`](https://clickhouse.com/docs/reference/functions/aggregate-functions/sum) and the [`dateDiff`](https://clickhouse.com/docs/reference/functions/regular-functions/date-time-functions#dateDiff) across consecutive readings. The running time of an on/off signal uses a [`lagInFrame`](https://clickhouse.com/docs/reference/functions/window-functions/lagInFrame) window function to measure how long each state lasts. Reductions that need to look at neighboring rows resolve in a single pass over data already sorted by time, so the client sends a small request and gets back an answer rather than the underlying series.
+
+Across the fleet, tens of thousands of readings arrive every second. “Reducing all of that inside ClickHouse, rather than shipping it out to be summarized somewhere else, is what keeps a question like the energy used this shift cheap to answer,” the team says.
+
+A prime example of this is the temperature histogram from earlier. “To get the same result with Scylla, we had to scan a very large number of separate partitions and handle all the logic in memory,” the team explains. In ClickHouse, it’s one statement:
+
+```sql
+SELECT histogram(10)(temperature) AS fleet_histogram
+FROM vibration.vibration_samples
+WHERE sampled_at >= now() - INTERVAL 30 DAY;
+```
+
+The `histogram` aggregate buckets the values inside the database and returns a handful of summary rows instead of the 613 million the old approach pulled into memory.
+
+### Combining signals with composite metrics
+
+The most useful questions typically involve more than one signal. Total active power on a three-phase motor, for example, is the sum of its three per-phase readings. Plants want that total as a metric in its own right. “Differences behave the same way,” the team explains. “Two readings from the same machine can each be unremarkable while the gap between them is the thing somebody actually wants on a screen.”
+
+Aurora handles this with composite metrics, defined in terms of other metrics. These are formulas: plain arithmetic over signals lined up in time. Total three-phase power is `A + B + C`, and the same idea stretches to anything expressible as arithmetic over aligned series.
+
+![](https://clickhouse.com/uploads/03_two_signals_and_their_sum_1_e713fdab6c.png)
+
+*Two signals A and B and their sum A + B: adding works whatever shape the signals take.*
+
+There are two steps to every formula. Each input series gets reduced by an operator first (an average, a max, an integral), and the reduced series get combined with arithmetic. The average of A plus the max of B, for example, is two reductions and then an addition.
+
+The reductions run in ClickHouse, and the arithmetic on top runs in a small evaluator. Because every reading is stored as a plain number regardless of which sensor produced it, two different kinds of signal can appear in the same expression (e.g. steam flow plus gas flow) and Aurora doesn’t need to know the difference.
+
+![](https://clickhouse.com/uploads/02_three_phase_power_1_98dfb06416.png)
+
+*Three-phase power as a composite metric: each phase reduced in ClickHouse, then summed.*
+
+### One query interface, compiled to SQL
+
+All of these queries go through a single gRPC API defined in protobuf. A request says what to select (fields or functions), which metric and time range to read, any filters, and an optional grouping. It can carry several queries at once, each tagged with an ID, since a screen usually needs a few related cuts of the same data.
+
+Rendered as JSON, one query looks like this:
+
+```json
+{
+    "queries": [
+        {
+            "select": [
+                { "type": "function", "name": "integral" },
+                { "type": "field", "name": "timestamp" }
+            ],
+            "from": "<company>",
+            "where": {
+                "eq": { "metricId": "<power metric>" },
+                "gt": { "timestamp": "2026-07-01T00:00:00Z" },
+                "lt": { "timestamp": "2026-07-02T00:00:00Z" }
+            },
+            "groupBy": [
+                { "type": "time", "value": "1h" }
+            ],
+            "queryId": "energy-by-hour"
+        }
+    ]
+}
+```
+
+Each request is parsed into an abstract query, which is just a flat list of actions: one for every selected field or function, one for each filter, and one each for the grouping, limit, and range. That intermediate form keeps the translation simple.
+
+Instead of stitching SQL together from strings, the engine walks the list and maps each action to the ClickHouse construct that does the same job. Functions become aggregates like [`avg`](https://clickhouse.com/docs/reference/functions/aggregate-functions/avg), [`sum`](https://clickhouse.com/docs/reference/functions/aggregate-functions/sum), or [`argMax`](https://clickhouse.com/docs/sql-reference/aggregate-functions/reference/argmax), the grouping becomes a [`toStartOf…`](https://clickhouse.com/docs/reference/functions/regular-functions/date-time-functions#toStartOfInterval) bucket, and filters become the [`WHERE`](https://clickhouse.com/docs/reference/statements/select/where) clause, so only the columns actually named get read. Duplicate writes get resolved in the same statement with `argMax(value, created_at)`. Queries in a batch are grouped by the kind of computation and run in parallel, each compiled to its own compact statement.
+
+A formula metric is queried just like a raw one, with the same request shape and response shape. As the team says, “Whether the number came straight off disk or was assembled from a few other signals on the spot is the engine’s concern, not the caller’s.”
+
+### Computing just in time
+
+That leaves one more design decision: when should a derived metric be assembled?
+
+Aurora’s answer is the same every time. It computes a derived metric the moment a query asks for one, and never before. “Nothing is precomputed, nothing is materialized, and there’s no second copy of a formula’s output sitting in a table somewhere,” the team says. “Each read pulls the raw inputs for the window, lines them up in time, and evaluates the expression over the whole array in one vectorized pass.”
+
+![](https://clickhouse.com/uploads/01_windowed_vector_sum_1_b3a154f851.png)
+
+*Resolving a formula on read: A and B are pulled for the window and summed in one vectorized pass.*
+
+The alternative is to run formulas on a schedule, store the results, and serve reads from that copy. On a small dataset, that works fine. But at billions of readings, it starts to bite. A stored copy goes stale between runs, so a dashboard and an alert can disagree about the current value. Windows and operators have to be decided up front, so anything a user asks for outside that set has nothing to serve. And the moment someone edits a formula, every value computed from the old definition is wrong, leaving a choice between serving stale numbers and reprocessing the entire history.
+
+“Computing just in time sidesteps all of it,” the team says. With nothing stored, editing a formula changes its entire history at once, since there was never a written-down history to go stale. A live view or an alert always reads current data. The same query over the same data always returns the same answer, because there’s no state to fall out of sync. “The raw readings are the only copy we keep,” the team says, “and every metric is a particular way of reading them.”
+
+| | Precompute and store | Compute just in time |
+| --- | --- | --- |
+| Freshness | As old as the last batch run | Always current |
+| Cost | Pays up front for every metric | Pays only for what’s asked |
+| Definition change | Rebuild the stored history | Applies to all history at once |
+| Failure modes | Retries, ordering, silent gaps | Stateless, nothing to reconcile |
+
+But a clean design alone will only take you so far. As the Tractian team puts it, “Computing on read only pays off if reads are cheap, and with ClickHouse they are.”
+
+Cheap, in Aurora’s case, means 1.05 trillion readings in about 8.7 TiB on disk, roughly 13x smaller than the 112.7 TiB of raw data, thanks to ClickHouse’s [columnar storage](https://clickhouse.com/docs/resources/support-center/knowledge-base/general-faqs/columnar-database) and [compression](https://clickhouse.com/docs/guides/clickhouse/data-modelling/compression/compression-in-clickhouse). Around 8 billion readings land every two days (about 4 billion a day), a steady 46,000 or so a second. Each write is acknowledged in about 43 microseconds at the 95th percentile. Queries return in roughly 300 milliseconds at p95, with an error rate below 0.1%. Each Aurora instance runs on a single vCPU and 2 GB of memory, using about a third of the core and a few hundred megabytes as load swings.
+
+## The warehouse behind everything else
+
+The other, operational half of Tractian’s data (work orders, assets, inventories, inspection results, the people doing the work) is not time-series. It lives in many separate Postgres and MongoDB instances behind a microservices backend. “Analytics needs all of it in one place, joined and fresh,” the team says.
+
+That place is a single ClickHouse warehouse that powers most of the analytics products Tractian sells. Two services keep it running: one that gets data in, and one that gets data back out to customers.
+
+### Kup: change data capture (CDC) into ClickHouse
+
+Kup is Tractian’s CDC service. It knows the schema of the data the team wants in ClickHouse, listens for changes in the source databases, cleans them up, and writes them across. Engineers declare which tables to sync in a config file, and Kup takes it from there, reconciling the warehouse catalog, loading an initial snapshot, and streaming changes.
+
+The upshot is that analytics and data engineers never touch a DDL, table engine, or sort key. Kup works out the best way to store the data from the schema it was given, along with the source catalog when the source is Postgres, and lands everything in [ReplacingMergeTree](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree) tables so updates are transparent behind [`FINAL`](https://clickhouse.com/docs/reference/statements/select/from#final-modifier).
+
+Kup currently keeps 248 tables and Mongo collections in sync, landing as 320 tables in the warehouse, with p95 latency around 200 milliseconds. Write rates are roughly 2,000 rows a second, peaking at 40,000 rows a second. Writes use a mix of [async inserts](https://clickhouse.com/docs/optimize/asynchronous-inserts) and client-side batching, which holds down both the number of parts created and the number of RPC calls made. “That buffering is where nearly all of the 200 milliseconds goes,” the team says.
+
+Today, those tables feed exports, analytics dashboards, and real-time reports across the whole backend. Altogether, they cut the number of hand-written ETLs in the system by more than 60%. “Adding a new table is easy enough that we wrote an agent skill to run the queries and produce the configuration file,” the team adds.
+
+### SQL Connector: a live Postgres per customer
+
+SQL Connector is one of Tractian’s most popular analytics products. “Each tenant gets a dedicated Postgres instance holding all of their non-time-series data, updated in real time, in a data model they can build dashboards, reports, and custom tooling against without involving us at all,” the team says. About 60 of these instances are in sync today, covering data from 150 industrial plants.
+
+The service sits on the ClickHouse side of the warehouse, where it uses [materialized views](https://clickhouse.com/docs/concepts/features/materialized-views) and specialized table engines to pick up each write and route it to the right tenant database. It exposes 270 tables drawn from nearly every product Tractian builds, with latency well below 10 seconds, at write rates anywhere from 5,000 to 80,000 rows a second.
+
+The tables it creates in tenant databases are declaratively configured, too, and can be sourced from any table in the warehouse, not just from Kup. When a table is added or changed, the service updates the catalog on every tenant database, creates the tables and views it needs in ClickHouse, and starts routing writes. “Again, nobody on the analytics side has to think about how data gets exposed to users,” the Tractian team says.
+
+Before SQL Connector, the analytics team manually built close to 120 reports a year for enterprise customers. A skilled engineer needed around 30 hours to build a single report (less if the data was already modeled), with two engineers dedicated to this kind of work. With SQL Connector, the team has stopped building custom reports manually altogether, and engineers spend only around three hours a week helping customers work with the datasets.
+
+While that’s a major time saver for Tractian’s analytics team, the bigger effect is on the customer side. “Anything that depends on one plant’s own logic is hard for us to build well and easy for the customer to build once they have the raw data in a database they control,” the team says. “A lot of the reports our customers run today exist only because SQL Connector does.”
+
+## ClickHouse underneath both workloads
+
+ClickHouse handles two very different shapes of data for Tractian. On the sensor side, the raw readings are the only copy, and every question is answered by reading them on the spot. On the operational side, one warehouse absorbs writes from dozens of microservice databases and fans them back out to 60 customer-facing Postgres instances in seconds.
+
+“Both paths came down to the same bet,” the team says, “that we could keep the data in one place and compute on it when asked, and it has held up as the fleet has grown.”
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3321-get-started-today-sign-up&utm_blogctaid=3321)
+
+---
+
+---
+
+## How epilot powers real-time analytics, a customer data lake, and AI agents with the ClickHouse platform
+Published: 2026-12-08T00:00:00+00:00
+URL: https://clickhouse.com/blog/epilot-clickhouse-data-platform
+
+---
+title: "How epilot powers real-time analytics, a customer data lake, and AI agents with the ClickHouse platform"
+date: "2026-12-09T17:36:07.157Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "epilot uses ClickHouse Cloud to power real-time analytics, a paid customer data lake, and AI agents for more than 200 energy companies."
+---
+
+# How epilot powers real-time analytics, a customer data lake, and AI agents with the ClickHouse platform
+
+## Summary
+
+- epilot uses ClickHouse Cloud as the data foundation for its energy platform, powering real-time analytics, customer BI, and AI agents for 200+ tenants.
+- They migrated from Redshift and three other data stores to ClickHouse, which ran benchmark queries nearly 8x faster in early testing, at about 20% of the cost.
+- Per-tenant row policies enabled a paid Data Lake as a Service offering, a major new revenue stream
+- ClickHouse now powers seven workloads, including agent tracing with Langfuse and ClickHouse Managed Postgres.
+
+Imagine a family in Munich orders a heat pump and solar panels. They configure the offer online, sign a contract with their utility, and wait for the grid operator to approve the connection. An installer then fits the system, followed by years of service, billing, and support. 
+
+“For this one order, it takes five different parties working together,” says distinguished engineer Suresh Sivasankaran. “This is where epilot comes in.”
+
+[epilot](https://www.epilot.cloud/en) is an all-in-one cloud platform for the energy transition. Energy suppliers, grid operators, and solution providers use it to manage customers, contracts, products, meters, and grid assets. Today, more than 200 enterprises rely on the platform, including some of Germany’s largest municipal utilities. 
+
+As Suresh explains, every step of every order creates data, and “with every piece of data, people expect answers.” epilot’s customers want to know things like how many installs are waiting on grid approval. Internally, customer success, sales, and product teams want to know how customers are performing and which features they’re adopting.
+
+Before ClickHouse, neither group could get answers easily. “The data was spread across different sources, and we had no easy way to bring it all together,” Suresh says.
+
+At [ClickHouse Open House Munich](https://clickhouse.com/openhouse/munich-2026) in October 2026, Suresh shared how epilot solved the problem by betting on the ClickHouse platform, and how that bet has since grown into the foundation for real-time analytics, a new revenue stream, and an AI layer.
+
+## Migrating to ClickHouse Cloud delivered 87% faster queries and cut costs by 80%
+
+When epilot began looking for a new data foundation, they had three primary needs. The first was real-time analytics for customers. “They don’t want to wait hours to find out the status of some order for their end customers,” Suresh says.
+
+The second was faster time to scale, with as little operational overhead as possible. As Suresh notes, epilot is fully serverless on AWS, with no infrastructure or platform team; one of the team’s engineering principles is “rent over build.” The third was giving internal teams the answers they needed to be more data-driven.
+
+In epilot’s previous setup, analytical data was spread across Redshift Serverless, InfluxDB for time-series data, Aurora Postgres, and Athena on S3. Shipping a new metric meant stitching together data from multiple sources, none of them built for live, self-service queries.
+
+epilot built a first prototype on ClickHouse Cloud. On a minimal configuration, a benchmark query that took 36 seconds in Redshift Serverless finished in 4.7 seconds, and the team estimated warehouse costs at about a fifth of Redshift’s. 
+
+> “ClickHouse Cloud was both faster and cheaper while meeting our governance and security standards. That’s a rare combination, and it made our decision easy.” — Suresh Sivasankaran, Distinguished Engineer, epilot
+
+But speed and cost were only part of the evaluation. ClickHouse also had to offer a developer experience that let product teams and engineers keep building on the platform. And it had to meet strict governance needs. As Suresh says, “We operate in really critical infrastructure in the energy system, and our customers really care about governance and security.”
+
+## Building real-time pipelines and establishing security and governance on the ClickHouse platform
+
+Getting data into ClickHouse follows the same serverless pattern as the rest of epilot’s architecture. Every microservice stores its data in DynamoDB, and every change streams into EventBridge. From there, SQS queues buffer the events, Lambda functions transform them, and the results land in ClickHouse Cloud over HTTP. As Suresh puts it, “This is a simple pipeline that’s very easy for us to get started with and adapt.”
+
+![](https://clickhouse.com/uploads/epilot_dynamodb_ingestion_pipeline_clickhouse_preview_0c13f384b3.png)
+
+*epilot’s ingestion pipeline, from DynamoDB change streams to ClickHouse Cloud.*
+
+Each domain (e.g. entities, workflows, journeys, portals, telemetry) has its own pipeline. Today, epilot has 30 or 40 of them running into ClickHouse Cloud. A single pipeline peaks at around 25,000 events per minute; inserts stay steady without batch windows or nightly loads. A dead-letter queue catches any failed batches and replays them, so no events are lost.
+
+The other half of the data foundation is governance. “Our customers really need to know that nobody else sees their data,” Suresh says. To guarantee that, epilot uses ClickHouse’s [row policies, roles, and grants](https://clickhouse.com/docs/concepts/features/security/access-rights). Every tenant gets their own user, a row policy that filters every query to that tenant’s `org_id`, and a set of simplified views with plain column names. Internal workloads run on [separate compute](https://clickhouse.com/docs/cloud/reference/warehouses), so they don’t compete with customer queries.
+
+All of this shows up as in-product dashboards that render live data as customers click around. [Columnar storage](https://clickhouse.com/resources/engineering/what-is-columnar-database) and [materialized views](https://clickhouse.com/docs/concepts/features/materialized-views) that track each entity’s latest state keep queries under 100 milliseconds at P95, with the same latency across all 200-plus tenants. “Running live queries is almost instant,” Suresh says. “Customers are really happy about it.”
+
+## A new revenue stream: Data Lake as a Service
+
+With the foundation set, epilot’s larger customers came back with a new request. “They were very open, telling us, ‘We don’t want to use epilot dashboards, because our data analysts don’t live here,’” Suresh says. “They live in Power BI and Qlik.”
+
+These customers wanted to analyze epilot data alongside ERP data from systems like SAP, in their own warehouses and reporting tools. Previously, that meant exporting CSVs and building their own pipelines to keep the data fresh. But with the new per-tenant setup on ClickHouse, epilot could give them a governed, direct connection to their own data.
+
+Customers now connect Power BI through ClickHouse’s [native integration](https://clickhouse.com/docs/integrations/powerbi) and Qlik through its ODBC driver, and the credentials slot into their existing IT access controls. Today, data loads that used to take more than 30 minutes take under three minutes.
+
+epilot packaged this as Data Lake as a Service, a paid add-on for enterprise customers. 
+
+> “This was one of the key things for us to expand as a business. And this product, built on the ClickHouse platform, started generating revenue for us.” — Suresh Sivasankaran, Distinguished Engineer, epilot
+
+## An AI layer for internal teams and customers
+
+Internally, product managers wanted to see how new features were being adopted and to benchmark customer satisfaction. Sales wanted visibility into the pipeline, lost deals, and upsell opportunities. Customer success needed early warning on churn. “Let’s say there are 200 users in a tenant and only 30% are active,” Suresh says. “That’s a red signal for us, and we need to know before the customer gets to the point of escalation.”
+
+To make those teams self-sufficient (and stop routing every question through engineers), epilot built Vigilos, an internal data agent that lets employees ask questions the way they’d ask a colleague. It runs in Slack and on the web, sits on a custom semantic layer built with business context about epilot, and draws on product telemetry plus Zendesk, HubSpot, and Jira data that Airbyte syncs into a separate ClickHouse database. “That made it much easier to get meaningful insights about how different teams are performing,” Suresh says. “Now we don’t have a data team or data analysts setting up central reports. It’s all powered by Vigilos.”
+
+Once Vigilos proved itself internally, epilot brought conversational BI to customers through an agentic intelligence layer called Luna. Customers ask business questions in plain language, and Luna writes and runs the query on ClickHouse, returning a chart along with the reasoning behind it. Because Luna queries the same governed tenant data, with the same row policies, every answer draws only on that customer’s own data.
+
+> “Both agents are exposed to ClickHouse, the same setup that powers epilot’s dashboards and Data Lake. The foundation we built in the first phase gave us an open platform to build AI agents on our own terms, with full ownership of our agents and data and no proprietary lock-in.” — Suresh Sivasankaran, Distinguished Engineer, epilot
+
+## Improving agents with Langfuse
+
+Once the agents were in production, a new need emerged. “In my experience, building agents is the easy part,” Suresh says. “Making them better is the hardest part. You can’t just guess, and you can’t really do anything without seeing what the agents are doing.”
+
+epilot started with LangSmith for agent tracing. But as Suresh says, “the per-user pricing and the experience, given the way we build agents, didn’t really work for us.”
+
+In early 2026, the team switched to [Langfuse](https://langfuse.com/). Around the same time, [ClickHouse announced its acquisition of Langfuse](https://clickhouse.com/blog/clickhouse-acquires-langfuse-open-source-llm-observability). “That was a bonus for us,” he says. “We’d already bet on ClickHouse and it had worked out, and now Langfuse is also part of ClickHouse.”
+
+Every Luna answer is now a [trace](https://langfuse.com/academy/tracing) the team can replay, from prompt to generated SQL to ClickHouse query and chart, with timings at each step. When a customer reports a strange answer or a hallucination, that feedback is attached to the trace as a [score](https://langfuse.com/docs/evaluation/scores/overview), so the team can see where things went wrong. 
+
+> “We aren’t  blind about what’s happening or assume everything’s going fine. Instead we get realistic feedback directly with Langfuse.” — Suresh Sivasankaran, Distinguished Engineer, epilot
+
+That visibility is helping the team fix bugs in production. For example, after a semantic layer update, Luna started hitting errors across multiple tool calls. It recovered, but the experience wasn’t good for users. Filtering traces by error showed that the agent was hallucinating a column name, signaling that the problem was in the semantic model. Each wrong column or missing concept now becomes a semantic layer fix.
+
+Langfuse has also changed how epilot ships updates. The team manages close to 20 agent skills in Langfuse. Whenever a prompt changes or a new model comes out, they run every prompt version against the same [datasets](https://langfuse.com/docs/evaluation/experiments/datasets). “The ones performing best go to production, and the rest stay in staging for further iteration,” Suresh explains.
+
+He stresses that product managers need to work alongside engineers in Langfuse to review traces and improve prompts. “It's really key for all the stakeholders to collaborate and contribute,” he says. “Langfuse was really helpful for getting started with that.”
+
+## Seven workloads and counting
+
+Today, ClickHouse runs seven workloads across epilot, including customer-facing analytics, Data Lake as a Service, conversational BI, agent tracing, product telemetry, internal operations, and, most recently, [ClickHouse Managed Postgres](https://clickhouse.com/cloud/postgres).
+
+On the operational side of its platform, the last of those filled a real need for epilot, they can now move transactional workflow data into Managed Postgres, where teams can filter and search it, with native CDC replicating it to ClickHouse for analytics. The team shipped their first feature built on it a month before Open House Munich, and so far, Suresh says, “It’s working well for us and we’re now adopting it more for other product use cases and internal tools.”
+
+The common thread is one platform, one pipeline pattern, and separate compute for each workload. As Suresh says, “We started with a small idea: how do we make the dashboards load faster? The foundation helped us expand more and more into the ClickHouse ecosystem, and now we’re here with our AI foundation and conversational BI. It’s been going well, and we’re looking forward to seeing all the cool new updates and how we can adopt them.”
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3337-get-started-today-sign-up&utm_blogctaid=3337)
+
+---
 
 ---
 
