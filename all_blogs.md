@@ -1,6 +1,297 @@
 # ClickHouse Blogs
-Last updated: 2026-12-13 20:59:09 UTC
-Total blogs: 1075
+Last updated: 2026-12-15 00:47:27 UTC
+Total blogs: 1078
+
+---
+
+## ClickHouse raises $500 million series E led by Goldman Sachs to unify the enterprise data stack for the agentic AI era
+Published: 2026-12-14T00:45:00+00:00
+URL: https://clickhouse.com/blog/clickhouse-raises-500-million-series-e
+
+---
+title: "ClickHouse raises $500 million series E led by Goldman Sachs to unify the enterprise data stack for the agentic AI era"
+date: "2026-12-14T15:03:20.464Z"
+author: "ClickHouse"
+category: "Company and culture"
+excerpt: "Round values the company at $25 billion as enterprises consolidate analytics, transactions, observability, and AI workloads onto ClickHouse; Palo Alto Networks Chairman and CEO Nikesh Arora joins Board of Directors."
+---
+
+# ClickHouse raises $500 million series E led by Goldman Sachs to unify the enterprise data stack for the agentic AI era
+
+**SAN FRANCISCO — December 14, 2026 —** [ClickHouse](https://clickhouse.com/), the leading data platform for AI, today announced a $500 million Series E round led by Growth Equity at Goldman Sachs Alternatives, with additional participation from new and existing investors. The round values ClickHouse at $25 billion, up from $15 billion less than a year ago at its Series D in January 2026. ClickHouse also announced that Nikesh Arora, Chairman and CEO of Palo Alto Networks, has joined its Board of Directors.
+
+ClickHouse will use the new capital to increase R&D investment across its data platform and accelerate go-to-market investment as it partners with the world’s largest enterprises. As agentic AI puts unprecedented real-time demands on databases, the company will expand its investments in ClickHouse Managed Postgres, ClickHouse Observability, Langfuse, and ClickHouse Security, alongside its core real-time analytics and data warehousing business. 
+
+The financing follows a year of hypergrowth with ClickHouse now serving more than 5,000 customers. Customers including Tesla, Meta, Visa, Cisco, Ramp, Lovable, and Sierra use ClickHouse to absorb sudden surges in AI-driven demand, turn multi-day reporting into sub-second answers for their agents, and run workloads at quadrillion-row scale, often while cutting infrastructure costs by more than half. 
+“AI agents are changing the standards for data infrastructure. A single task can trigger hundreds of queries, and when you multiply that across millions of agents, the costs can get out of hand fast,” said Aaron Katz, CEO and co-founder of ClickHouse. “The old approach of stitching together a dozen expensive, disconnected data systems won’t cut it. We’re already seeing what’s possible with customers like Visa, which has turned multi-day reporting into near-instant answers using AI agents, and Cisco, which cut infrastructure costs for a major security workload by 75%. This investment lets us deliver even more value to our customers as we go after the huge opportunity to build the data platform that puts AI to work at massive scale without the cost and complexity holding them back.”
+New investors Qube Research & Technologies (QRT) and Archerman Capital joined the round with Growth Equity at Goldman Sachs Alternatives, along with existing investors BDT & MSD Partners, Benchmark Capital Advisors, Bessemer Venture Partners, Coatue Management, Hanabi Capital, Index Ventures, J.P. Morgan Private Capital, Lightspeed Venture Partners, 20VC, and T. Rowe Price Associates, Inc.
+
+## One platform for the agentic AI era
+Every ClickHouse product including ClickHouse Managed Postgres, ClickHouse Observability, ClickHouse Security, Langfuse, and agent-native Postgres from its Xata acquisition, runs on the same real-time engine, which ingests billions of rows per second, stores petabytes of data, and returns queries in milliseconds under heavy concurrency at a fraction of the cost of legacy systems. That efficiency lets enterprises absorb sudden bursts of agent queries without paying to overprovision for the peak. The platform is also open and works with formats such as Apache Iceberg, so teams can start with one workload and consolidate more over time without lock-in.
+"As AI moves from pilots into production, the data layer is becoming one of the biggest constraints on what enterprises can actually deploy. What stood out to us about ClickHouse is the combination of performance and efficiency, which is why customers keep consolidating more workloads onto the platform. We believe ClickHouse is on the path to become core infrastructure for the agentic AI era, and we look forward to supporting Aaron and the team as they scale with the world's largest enterprises," said Mike Reilly, Managing Director in Growth Equity at Goldman Sachs Alternatives."
+
+## Nikesh Arora joins Board of Directors
+Palo Alto Networks Chairman and CEO Nikesh Arora brings experience scaling one of the world's largest cybersecurity companies as more enterprises make ClickHouse the data foundation their AI and security workloads run on. Arora has served as Chairman and CEO of Palo Alto Networks since 2018. He previously served as president and chief operating officer of SoftBank Group and spent a decade at Google, where he was senior vice president and chief business officer. He also serves on the board of Uber.
+"Every conversation I have with customers comes back to the same point - AI is only as good as the data underneath it. Today, most enterprises have that data spread across dozens of tools that don't talk to each other. That doesn't work when agents need answers in real time. ClickHouse has built the foundation the leading AI companies already run on, and I'm looking forward to helping Aaron and the team scale it," said Nikesh Arora, Chairman and CEO of Palo Alto Networks.
+
+## About ClickHouse
+ClickHouse is the data platform enterprises trust for their most demanding workloads. From real-time analytics and transactions to data warehousing, observability, security and AI engineering, ClickHouse brings together purpose-built technologies on an open, composable foundation, helping organizations achieve greater performance and cost efficiency at scale. For more information, visit clickhouse.com.
+
+## About Growth Equity at Goldman Sachs Alternatives
+Goldman Sachs (NYSE: GS) is one of the leading investors in alternatives globally, with over $706 billion in assets and more than 30 years of experience. The business invests in the full spectrum of alternatives including private equity, growth equity, venture capital, private credit, real estate, infrastructure, sustainability, and hedge funds. Clients access these solutions through direct strategies, customized partnerships, and open-architecture programs. 
+ 
+The business is driven by a focus on partnership and shared success with its clients, seeking to deliver long-term investment performance drawing on its global network and deep expertise across industries and markets. 
+ 
+The alternative investments platform is part of Goldman Sachs Asset Management, which delivers investment and advisory services across public and private markets for the world’s leading institutions, financial advisors and individuals. Goldman Sachs has approximately $4.1 trillion in assets under supervision globally as of September 30, 2026.  
+ 
+Since 2003, Growth Equity at Goldman Sachs Alternatives has invested in companies led by visionary founders and CEOs. The team focuses on investments in growth stage and technology-driven companies spanning multiple industries, including enterprise technology, financial technology, healthcare technology, and frontier technology. Total Assets Managed across Goldman Sachs Asset Management’s Growth Equity platform totals more than $23 billion*. Follow us on [LinkedIn](https://www.linkedin.com/showcase/goldman-sachs-assetmanagement/). 
+ 
+*Total Assets Managed represents total amount of assets managed by the Growth platform as of September 30, 2026 and does not include dry powder. This figure is a subset of the total alternative corporate equity assets disclosed in the firm’s financial statements. Figures are rounded.
+
+## Media contact
+press@clickhouse.com 
+
+
+---
+
+## Is it over for generic observability UIs?
+Published: 2026-12-13T00:15:00+00:00
+URL: https://clickhouse.com/blog/is-it-over-for-generic-observability-uis
+
+---
+title: "Is it over for generic observability UIs?"
+date: "2026-12-14T16:53:43.418Z"
+author: "Mike Shi"
+category: "Engineering"
+excerpt: "Coding agents make bespoke observability interfaces practical, giving teams room to build workflows around their software while reusing reliable tools for logs, traces, and charts."
+---
+
+# Is it over for generic observability UIs?
+
+HTML files generated by someone's agent have effectively become the de facto standard for sharing rich information these days. Whether that lives as a Claude artifact, an HTML file shared over Slack, or packaged into a PDF or slides is another matter.
+
+The reality is that bespoke UIs designed for a specific problem are becoming the norm for communicating complex ideas to one another.
+
+I've been thinking a lot lately about how much of the observability experience can comfortably generalize across different pieces of software, and how often we find ourselves awkwardly squeezing what we're trying to understand into dashboard panels that don't quite capture it. Are we still building products for a time when dashboard panels were the only tools we had available to us as engineers?
+
+I think there's an opportunity to reconsider how much of the observability experience should consist of generic tools and prebuilt dashboards based on a rigid set of assumptions, and how much of it should adapt to the software we're actually instrumenting.
+
+<div class="toc-ignore rounded-lg bg-white/10 p-4" data-galaxy-component="blogCta"><h3 class="mb-2.5">Join us Wednesday, December 16th at 10am PT / 1pm ET for a live demo of ClickHouse Observability Apps.</h3><p>Send us your observability wish list, and we’ll turn a selection of your ideas into working apps, with custom charts, filters, and drill-downs, built live from a prompt.</p><a class="btn-primary mt-6 w-full" href="https://clickhouse.com/company/events/202612-AMER-Observability-Apps">Register and send us your holiday wish →</a></div>
+
+## Don't build for the past {#dont_build_for_the_past}
+
+Historically, a large part of building an observability product has meant designing the workflows. Where does an investigation start? How do you move from a spike in errors to the requests behind it? Those decisions shape how people understand their systems, often as much as the database underneath.
+
+It's understandable that someone building an observability product would look at Datadog as a reference. People recognize the workflows, and an established product gives you a concrete idea of what to build next. With coding agents, it's also becoming increasingly easy to reproduce these experiences.
+
+![](https://clickhouse.com/uploads/observability_uis_dec2026_image3_005a0cf52e.png)
+
+But I wonder how much of what we're reproducing is a consequence of the limitations of building software at the time these products were designed. If generating an interface specific to a piece of software is becoming increasingly practical, would we still design observability products the same way today?
+
+Say a worker rollout appears to have stalled some customers' imports. An engineer wants a timeline of each unfinished import, with worker versions and progress checkpoints attached. Support needs to know which customers are affected. And whoever is deciding whether to roll back wants to compare those imports with ones running on the previous version.
+
+Today, we'd probably approximate this with a collection of dashboard panels and piece together the information ourselves. But why shouldn't we have a UI that understands the lifecycle of an import and presents the relevant telemetry in that context?
+
+As the cost of generating these interfaces comes down, they don't even need to be particularly reusable to be worth building. An interface might only be useful to one team or for the duration of a single incident, and that's perfectly fine.
+
+## Don't make everything based on vibes {#dont_make_everything_based_on_vibes}
+
+You could take this all the way and ask people to generate the entire experience themselves. Describe your systems, describe what you want to investigate, and have an agent build an observability product around it.
+
+I get the appeal of the "SaaS apocalypse" argument and the freedom this brings, especially when you're paying for a bunch of products that don't quite do what you need. But replacing those subscriptions with generated applications still leaves someone responsible for running and maintaining them.
+
+That's a lot to take on for something you're going to rely on during an incident. You have to decide what the tool should do, check that its analysis makes sense, and keep it working as your systems change. I think someone trying to understand why their application is failing should already have useful investigation tools they can rely on.
+
+<!-- Pending source asset: established workflow screenshot, e.g. search or trace view. -->
+
+I touched on this in [my earlier post about the point of software](https://clickhouse.com/blog/vibe-coding-whats-the-point-of-software). A lot of a product's value comes from the experience behind it: learning what people struggle with, trying approaches that don't work, and improving the ones that do.
+
+In observability, those lessons show up in fairly ordinary interactions. Can you switch from a chart to the underlying events without losing your filters? Can you share an investigation with someone else and have them see the same time range? These details matter when several people are trying to understand an incident together.
+
+And a custom interface still needs to make its analysis inspectable. In the import example, a comparison that only includes completed jobs could quietly leave out the ones you're investigating. A convincing chart won't make that mistake obvious. You need to be able to see which records were included and check the query behind the result.
+
+Generating more of the interface doesn't remove the need for that care. It gives vendors another reason to make the parts they've already figured out available to reuse.
+
+## A starting point people can build on {#a_starting_point_people_can_build_on}
+
+The part I'm interested in is what happens when a team can build its own workflow using the same tools it already relies on.
+
+For the stalled imports, that could mean a custom experience organized around customers and unfinished jobs, with a timeline showing where each one stopped progressing. Clicking a checkpoint opens a familiar trace viewer. Selecting an affected customer brings up their logs with the relevant filters already applied.
+
+The team gets to decide how the investigation fits together. It can reuse the tools for examining a trace or searching through logs, and spend its effort on the logic specific to its own system.
+
+![](https://clickhouse.com/uploads/observability_uis_dec2026_image2_90f8f391ba.png)
+
+That requires access to the underlying data and query capabilities, along with components that can be used outside the default interface. If all the useful behavior is locked inside the vendor's screens, teams still have to rebuild it when they step outside those screens.
+
+There is still work for the team to own. Someone has to decide what counts as a stalled import and check that the application answers the intended question. A reused trace viewer won't validate that definition for you. But it does let you focus on that problem without also taking on the design and maintenance of a trace viewer.
+
+I suspect the boundary will keep moving as agents improve. Some workflows will remain common enough that it makes sense for a vendor to build and maintain them. Others will be useful to a single team, or even for a single investigation.
+
+I'd like observability products to leave room for both. When a team needs to ask an unusual question, the experience already built into its tools should help it get there. That question shouldn't have to become popular enough to earn a place on someone else's roadmap.
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3378-get-started-today-sign-up&utm_blogctaid=3378)
+
+---
+
+---
+
+## Is the observability UI dead? A conversation with Kelsey Hightower
+Published: 2026-12-13T00:00:00+00:00
+URL: https://clickhouse.com/blog/is-the-observability-ui-dead-kelsey-hightower
+
+---
+title: "Is the observability UI dead? A conversation with Kelsey Hightower"
+date: "2026-12-14T16:54:22.765Z"
+author: "Tyler Hannan"
+category: "Product"
+excerpt: "Kelsey Hightower joins ClickHouse to discuss AI, interactive investigations, context for on-call engineers, and what comes next for observability."
+---
+
+# Is the observability UI dead? A conversation with Kelsey Hightower
+
+<style>
+div.w-full + p,
+span.relative + p {
+  text-align: center;
+  font-style: italic;
+}
+
+/* Preserve native Strapi video covers if image optimization fails. */
+video:has(source[src*="kelsey_observability_"]) {
+  aspect-ratio: 16 / 9;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+video:has(source[src*="kelsey_observability_01_interactive_investigations_a64f60b1e1.mp4"]) {
+  background-image: url("/uploads/kelsey_observability_01_poster_1a6a0727fe.jpg");
+}
+video:has(source[src*="kelsey_observability_02_context_for_humans_and_agents_750a89f595.mp4"]) {
+  background-image: url("/uploads/kelsey_observability_02_poster_5901bcecd9.jpg");
+}
+video:has(source[src*="kelsey_observability_03_recovery_and_lasting_fixes_c63d94e7e3.mp4"]) {
+  background-image: url("/uploads/kelsey_observability_03_poster_aa221348d0.jpg");
+}
+video:has(source[src*="kelsey_observability_04_dashboard_sprawl_b3ee80a48c.mp4"]) {
+  background-image: url("/uploads/kelsey_observability_04_poster_e21f3eef23.jpg");
+}
+video:has(source[src*="kelsey_observability_05_rethinking_alerting_549a3fc2e2.mp4"]) {
+  background-image: url("/uploads/kelsey_observability_05_poster_70abd9a13c.jpg");
+}
+</style>
+
+In November, we introduced ClickHouse Observability Apps and shared [a few thoughts on where observability UIs might be heading](https://clickhouse.com/blog/observability-ui-is-dead-whats-next).
+
+Mike Shi, head of observability at ClickHouse, and I borrowed a little of Kelsey Hightower's retirement to talk it through in our November 16 webinar. Kelsey introduces himself as "retired but not tired," and brought energy to a subject that's clearly still close to his heart.
+
+Given his role in helping so many people understand and adopt Kubernetes, I was particularly keen to hear what he made of AI's impact on another area he knows well: understanding what's happening in production. It was a fun conversation, with demos, some excellent audience questions, and plenty of reminders that we've been trying to make life easier for the person on call for a very long time.
+
+I’ve pulled out five moments that stuck with me, with clips if you'd like to hear Kelsey's take in his own words.
+
+<div class="toc-ignore rounded-lg bg-white/10 p-4" data-galaxy-component="blogCta"><h3 class="mb-2.5">Join us Wednesday, December 16th at 10am PT / 1pm ET for a live demo of ClickHouse Observability Apps.</h3><p>Send us your observability wish list, and we’ll turn a selection of your ideas into working apps, with custom charts, filters, and drill-downs, built live from a prompt.</p><a class="btn-primary mt-6 w-full" href="https://clickhouse.com/company/events/202612-AMER-Observability-Apps">Register and send us your holiday wish →</a></div>
+
+## Giving an investigation a story {#giving-an-investigation-a-story}
+
+Watching Mike demonstrate an app built around a checkout service, using [ClickHouse Observability Apps](https://clickhouse.com/observability), Kelsey was reminded of what notebooks brought to the data community. The data already has a story to tell, with events happening at particular times and affecting real people, but a single graph can leave you with quite a lot of that story to work out yourself.
+
+In the demo, the app connected service health with business impact and the traces behind individual requests.
+
+> **"These apps give people the canvas in which to storyboard and tell stories."**
+> 
+> [Kelsey Hightower, 45:23](https://www.youtube.com/watch?v=fJIthryzRu4&t=2723s)
+
+"These stories are interactive," he said. Someone joining an incident could pick up the investigation, follow the evidence, and contribute their own findings. This is a useful way to think about what we're trying to build with Apps, with collaboration between agents and humans; one of the problems our users continue to raise.
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/kelsey_observability_01_interactive_investigations_a64f60b1e1.mp4" type="video/mp4" />
+</video>
+
+*Watch Kelsey on interactive investigations.*
+
+## Your colleagues would appreciate that context too {#your-colleagues-would-appreciate-that-context-too}
+
+Earlier, Mike had shown an agent investigating payment errors and proposing a fix in the codebase.
+
+That led to a discussion about the context engineers still need to provide for effective investigations, from service names and repository links to the code changes associated with a log or trace. Kelsey's advice to anyone thinking they could leave this work until they adopted agents was to replace "agent" with "human" and consider their colleague's next on-call shift.
+
+> **"I still think all of this is worth doing for the natural intelligence that works with you every day."**
+> 
+> [Kelsey Hightower, 37:29](https://www.youtube.com/watch?v=fJIthryzRu4&t=2249s)
+
+I liked this point because it gives teams something useful to work on now, with benefits they can see before an agent ever gets involved.
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/kelsey_observability_02_context_for_humans_and_agents_750a89f595.mp4" type="video/mp4" />
+</video>
+
+*Watch Kelsey on context for humans and agents.*
+
+## Fixing the thing that keeps breaking {#fixing-the-thing-that-keeps-breaking}
+
+Kelsey also brought a little historical perspective to the conversation about self-healing systems. A database replica catching up after falling behind is already doing a form of recovery, and we've been building this kind of behavior into software for years.
+
+He remembered the days of accumulating shell scripts that worked around problems without improving the software underneath. It's an easy habit to carry into a world of agents, where we can get increasingly good at handling the same failure over and over.
+
+> **"Just make sure the same problem doesn't occur twice in the same way."**
+> 
+> [Kelsey Hightower, 40:03](https://www.youtube.com/watch?v=fJIthryzRu4&t=2403s)
+
+For anyone staring at a long list of possible improvements, the problem that woke you up last night is probably a reasonable place to start.
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/kelsey_observability_03_recovery_and_lasting_fixes_c63d94e7e3.mp4" type="video/mp4" />
+</video>
+
+*Watch Kelsey on recovery and lasting fixes.*
+
+## Please don't give us another pile of dashboards {#please-dont-give-us-another-pile-of-dashboards}
+
+One audience question got straight to a concern we share: if creating an interface becomes easy, are we heading for hundreds of generated dashboards that nobody looks at?
+
+> **"If no one's looking for existing information or stories or dashboards, then those things just become noise."**
+> 
+> [Kelsey Hightower, 53:06](https://www.youtube.com/watch?v=fJIthryzRu4&t=3186s)
+
+Most teams already have useful incident knowledge scattered across notes, tickets, and documents that nobody can find when they need them, so we have some experience of how this goes.
+
+He was happy with a temporary view that helps you solve a problem and then gets archived. What he wanted to preserve was the useful context, so that when something similar happens, the next person can find the previous investigation and understand what was different. That leaves us with some work to do around finding and reusing these investigations as well as creating them.
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/kelsey_observability_04_dashboard_sprawl_b3ee80a48c.mp4" type="video/mp4" />
+</video>
+
+*Watch Kelsey on dashboard sprawl.*
+
+## An alert that tells you what it already tried {#an-alert-that-tells-you-what-it-already-tried}
+
+One of my favorite moments came near the end, when Kelsey reconsidered his answer about alerting after hearing Mike's response. "I was constrained in my thinking," he said, before imagining a different kind of alert, one where the system says:
+
+> **"Look, I'm trying to resolve a problem, and here's everything I've tried, and I can't do it, and it's critical that it get done."**
+> 
+> [Kelsey Hightower, 57:56](https://www.youtube.com/watch?v=fJIthryzRu4&t=3476s)
+
+You'd arrive with a head start on the investigation and a clearer reason for being there.
+
+Kelsey was exploring where this could go, and it felt like a good place to leave the discussion.
+
+<video autoplay="0" muted="0" loop="0" controls="1">
+  <source src="https://clickhouse.com/uploads/kelsey_observability_05_rethinking_alerting_549a3fc2e2.mp4" type="video/mp4" />
+</video>
+
+*Watch Kelsey rethink alerting.*
+
+Thanks to Kelsey for spending the time with us, and to everyone who brought questions. You can [watch the full conversation here](https://www.youtube.com/watch?v=fJIthryzRu4), including Mike's demos and the questions that sent us down a few interesting paths along the way.
+
+We'd started by asking whether the UI was dead and ended up talking about what we'd want to know when the next alert wakes us up.
+
+:::global-blog-cta:::
 
 ---
 

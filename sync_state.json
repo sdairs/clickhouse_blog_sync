@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-13T20:59:09.852345Z",
+  "last_sync": "2026-12-15T00:47:27.449357Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6450,9 +6450,27 @@
       "pub_date": "2026-12-11T13:30:27+00:00",
       "file_path": "blogs/2026-12-11-clickhousectl-1-0-rethinking-how-agents-get-cloud.md",
       "processed_at": "2026-12-11T22:57:23.043222Z"
+    },
+    "https://clickhouse.com/blog/clickhouse-raises-500-million-series-e": {
+      "title": "ClickHouse raises $500 million series E led by Goldman Sachs to unify the enterprise data stack for the agentic AI era",
+      "pub_date": "2026-12-14T00:45:00+00:00",
+      "file_path": "blogs/2026-12-14-clickhouse-raises-500-million-series-e-led-by.md",
+      "processed_at": "2026-12-15T00:47:26.928882Z"
+    },
+    "https://clickhouse.com/blog/is-the-observability-ui-dead-kelsey-hightower": {
+      "title": "Is the observability UI dead? A conversation with Kelsey Hightower",
+      "pub_date": "2026-12-13T00:00:00+00:00",
+      "file_path": "blogs/2026-12-13-is-the-observability-ui-dead-a-conversation-with.md",
+      "processed_at": "2026-12-15T00:47:27.165462Z"
+    },
+    "https://clickhouse.com/blog/is-it-over-for-generic-observability-uis": {
+      "title": "Is it over for generic observability UIs?",
+      "pub_date": "2026-12-13T00:15:00+00:00",
+      "file_path": "blogs/2026-12-13-is-it-over-for-generic-observability-uis.md",
+      "processed_at": "2026-12-15T00:47:27.333024Z"
     }
   },
-  "total_blogs": 1075,
+  "total_blogs": 1078,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
