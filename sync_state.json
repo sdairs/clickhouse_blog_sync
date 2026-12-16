@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-16T01:58:13.680873Z",
+  "last_sync": "2026-12-16T16:46:52.381459Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6486,9 +6486,15 @@
       "pub_date": "2026-12-15T12:46:21+00:00",
       "file_path": "blogs/2026-12-15-self-service-aws-privatelink-for-clickhouse.md",
       "processed_at": "2026-12-16T01:58:13.596508Z"
+    },
+    "https://clickhouse.com/blog/automatic-parallel-replicas-is-ga-faster-heavy-queries-without-per-query-tuning": {
+      "title": "Automatic parallel replicas are GA: Faster heavy queries without per-query tuning",
+      "pub_date": "2026-12-16T15:55:48+00:00",
+      "file_path": "blogs/2026-12-16-automatic-parallel-replicas-are-ga-faster-heavy.md",
+      "processed_at": "2026-12-16T16:46:52.305882Z"
     }
   },
-  "total_blogs": 1081,
+  "total_blogs": 1082,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
