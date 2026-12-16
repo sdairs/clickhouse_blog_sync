@@ -1,6 +1,545 @@
 # ClickHouse Blogs
-Last updated: 2026-12-15 00:47:27 UTC
-Total blogs: 1078
+Last updated: 2026-12-16 01:58:13 UTC
+Total blogs: 1081
+
+---
+
+## A deep-dive into exactly-once ingestion in Kafka ClickPipes
+Published: 2026-12-15T20:16:52+00:00
+URL: https://clickhouse.com/blog/a-deep-dive-into-exactly-once-ingestion-in-kafka-clickpipes
+
+---
+title: "A deep-dive into exactly-once ingestion in Kafka ClickPipes"
+date: "2026-12-15T20:16:52.855Z"
+author: "Geoff Genz"
+category: "Engineering"
+excerpt: "Explore how Kafka ClickPipes uses replayable inserts and ClickHouse deduplication to deliver exactly-once ingestion, including failure recovery and performance trade-offs."
+---
+
+# A deep-dive into exactly-once ingestion in Kafka ClickPipes
+
+Over the past year, our team has been heads-down hardening the managed streaming connectors in [ClickPipes](https://clickhouse.com/cloud/clickpipes) to run harder, better, faster. So much so that we’re now moving over 350TB of data from streaming systems into ClickHouse Cloud every day, across hundreds of customer environments. 📈
+
+For our fastest growing streaming connector, the [Kafka ClickPipe](https://clickhouse.com/docs/integrations/clickpipes/kafka), *exactly-once* processing has been one of the most requested features, to allow higher-fidelity ingestion in failure scenarios. And that’s what we’re excited to dive into today: *exactly-once* mode for Kafka ClickPipes, already battle-tested by some of our largest production customers.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/kafka_exactly_once_dec2026_image1_dac3beeffb.mp4" type="video/mp4" />
+</video>
+
+## The mechanics of exactly-once {#the_mechanics_of_exactly_once}
+
+*Exactly-once* semantics is the guarantee that any single event from a streaming data source is inserted once and only once into the destination store. The contract is that every message will be delivered, and once delivered, will never be duplicated. While the concept seems simple and inherently desirable, implementing *exactly-once* delivery for distributed systems can be intimidating.
+
+For Kafka, multiple components must coordinate over unreliable network connections to ensure that no message is lost, and no message is recorded more than once: the producer, the Kafka cluster, the consumer, and the downstream store. Let’s look at the moving parts in a typical Kafka *exactly-once* pipeline.
+
+### Idempotent producer
+
+The starting point of a Kafka streaming pipeline is the producer: the application responsible for collecting messages and sending them to the Kafka cluster. Under normal circumstances, the Kafka broker quickly acknowledges an insert, and the producer can move on. The Kafka broker can also respond that the insert has failed, and the producer can safely retry after a delay to allow the temporary failure state to clear. A permanent failure state requires some external intervention to repair the pipeline.
+
+However, when neither success or failure is returned, guaranteeing *exactly-once* delivery becomes…complex. Eventually, the producer must retry the insert, and the broker is expected to acknowledge the retry, again with success or failure. But critically, if the data was written successfully after the first insert, it must not be written to the Kafka partition log again. To support this core requirement, Kafka introduced built-in support for “idempotent producers” in 2017 with [KIP-98](https://cwiki.apache.org/confluence/spaces/KAFKA/pages/66854913/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging).
+
+![](https://clickhouse.com/uploads/kafka_exactly_once_dec2026_image2_f4b0cfce38.png)
+
+### At-least-once consumer
+
+The next actor in the chain is the Kafka consumer, which pulls the data from Kafka brokers. The idempotent producer has guaranteed that the source messages are written once and only once to the Kafka topic; now, the consumer must ensure that all of these messages are forwarded to the destination. This is accomplished through offset tracking: the consumer requests data from each partition starting at a stored offset, and when each batch has been processed, that stored offset is updated via a commit operation.
+
+There are three possible failure scenarios at this stage:
+
+- The fetch request itself can fail due to *e.g.,* network connectivity or a Kafka broker failure.  The consumer must retry these requests with the same (stored) starting offset to ensure *at-least-once* delivery.
+
+- Regardless of retries, processing the fetch batch can eventually fail.  When that happens, the consumer must not mark the offsets committed.
+
+- The commit operation that advances the stored “start from here” offset can fail.
+
+The recovery mechanism is the same for all three. Once the failure has been remedied (*e.g.,* the Kafka cluster is fixed, or the destination database connectivity is restored), the consumer starts processing again from the tracked starting offset for each Kafka partition.  All messages on the Kafka topic will eventually be delivered (assuming the integrity of the offset storage mechanism and the Kafka partition data).
+
+All major Kafka consumer libraries support *at-least-once* semantics by employing Kafka consumer groups to manage offset tracking and partition assignment.
+
+### Preventing duplication
+
+While the offset tracking of the *at-least-once* consumer ensures delivery, the recovery approach of rereading and reprocessing the fetched offsets does **not** protect against duplicate entries.  Without knowing that a specific set of offsets has been successfully processed, the same batch of messages can, for example, be reinserted into the target database. To convert a Kafka streaming application from *at-least-once* to *exactly-once* semantics, the final “sink” step must avoid reinserting previously processed messages.
+
+There are two established approaches to the duplication problem:
+
+- **Combine the insert and offset checkpoint in an atomic operation.**  In this model, the starting fetch offset advance is atomically coupled to the actual data insert. Accordingly, by contract the data inserted is never “ahead” of the offset checkpoint, and retries are always started from a clean slate.
+
+- **Make the reinsert idempotent.**  With this strategy, the write operation is retried, but if the data has already been inserted, the write operation has no effect.  On the first insert, the new event is first persisted with a primary key.  On subsequent inserts, the record identified by the key is updated, but since the source is the same Kafka message, the “update” makes no changes.
+
+The canonical example of the transactional coupling of offset tracking and destination durability is Kafka itself. When transferring data from a source topic to a destination topic within the same partition, Kafka can preserve *exactly-once* semantics if the producers and consumers on both sides participate in a transaction. The offset tracking for the source partition is updated in the internal `_consumer_offsets` topic atomically with the log writes to the destination topic.  A similar mechanism is available in Flink with “XA”-compliant JDBC drivers, where Flink handles offset tracking and coordinates via JDBC in a distributed XA transaction to update offsets and insert data atomically.
+
+Idempotent inserts, perhaps because they avoid the complexity of transactions, are arguably the more popular option for *exactly-once* pipelines which write to an external database. This is the default approach in Kafka Connect connector implementations when the destination database supports idempotent inserts. Mainstream databases such as PostgreSQL and Oracle implement this via the SQL `MERGE` command.
+
+## Getting to exactly-once in ClickPipes {#getting_to_exactly_once_in_clickpipes}
+
+This is just a glimpse into the careful design and engineering required to achieve *exactly-once* semantics when handling Kafka streams. Like most systems sitting downstream of Kafka, ClickPipes started simple by relying on existing, proven approaches to ensure *at-least-once* delivery guarantees:
+
+- While we don’t control our customers’ producers, almost every widely available producer library reliably implements KIP-98 and its producer protocol improvements to ensure *exactly-once* idempotent behavior on the producer-to-Kafka path.
+
+- For offset tracking, we use Kafka’s own consumer groups, which track consumed offsets within the Kafka cluster itself, and have been part of core Kafka functionality since the first open source release in 2011.
+
+- For basic consumer and retry behavior, we rely on [`franz-go`](https://github.com/twmb/franz-go), a Go language Kafka library that has been extensively tested against many flavors of Kafka.
+
+This meant that customers were expected to handle deduplication in their ClickHouse data model (*e.g.,* via `ReplacingMergeTree`). Given that the [ClickHouse Kafka Connect sink](https://clickhouse.com/docs/integrations/connectors/data-ingestion/kafka/kafka-clickhouse-connect-sink) has supported *exactly-once* semantics for a long time, many customers chose to trade-off the convenience of a fully managed connector for the out-of-the-box consistency provided by the self-managed sink connector. What stopped the Clickpipes team from offering the best of both worlds?
+
+### The failure gap
+
+The ClickPipes workflow inserts the data into ClickHouse first, then advances the offset marker by committing those offsets to the Kafka group.  Each of these steps can result in an inconsistent state if the acknowledgement never arrives:
+
+- If the insert result is never received, the data may or may not be in ClickHouse.
+
+- If the commit attempt is never acknowledged, the consumed offset location may have been updated to match the inserted data, or it may still be behind.
+
+Unless these two steps are synchronized atomically, it’s impossible to know whether the Kafka offset marker matches the data inserted into ClickHouse. Due to ClickHouse’s architecture, ClickPipes cannot rely on transactions or merge-style insert idempotence to prevent duplicates, so the key to achieving *exactly-once* is to make inserts “replayable”.
+
+### Leveraging ClickHouse deduplication
+
+ClickPipes has always relied on ClickHouse’s native [insert deduplication](https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries) to prevent duplicate rows when a single ClickPipes insert request times out or returns with some other indeterminate error. This mechanism works at the insert block-level: a unique deduplication token is assigned to each insert request by hashing the binary format insert payload. This token is then compared to previous tokens stored in ClickHouse Cloud’s state store (Keeper) and either rejected as a duplicate, if it already exists, or added to the stored list.[1](#footnote_1)
+
+![](https://clickhouse.com/uploads/kafka_exactly_once_dec2026_image3_a0a547627c.png)
+
+However, this deduplication mechanism is not enough to ensure *exactly-once* delivery guarantees on its own. Repeated timeouts of the insert request or repeated failures of Kafka commit will eventually result in a fetch retry. Because the Kafka consumer group is our offset tracker, that retried fetch will start from previously committed Kafka offsets. If the triggering failure was the Kafka commit, data starting from those offsets has in fact already been inserted; if it was a timeout, the insert status is unknown. Starting from a retried fetch will often result in a different insert block[2](#footnote_2), and therefore a different hash. In that case, ClickHouse’s native insert deduplication will not recognize the new token as duplicate.
+
+### Building replayable inserts
+
+The challenge then becomes tracking and recreating previous inserts when fetching is rewound after an insert or commit failure. Since the metadata we have about fetched data is the topic, partition, and offset range, the natural "replayable" unit is an insert block containing contiguous, ordered offsets from a single topic partition.
+
+That's exactly what ClickPipes does in the new *exactly-once* mode: we concatenate fetches serially by partition, transform the accumulated messages into a single insert block, and record the block's metadata in a transactional metastore *before* attempting the insert into ClickHouse. On insert success, we clear the pending metadata and advance a high watermark (*i.e.* the highest offset we know has been successfully inserted for that partition).
+
+When preparing new fetches for processing, we retrieve the stored state for the partition from the metastore. This allows ClickPipes to handle the most common scenarios easily: if newly retrieved offsets exceed the high watermark and any pending offsets[3](#footnote_3), we know that the data is truly new and can be inserted with a freshly constructed insert block. If the new fetch offsets are all before the high watermark, we know this data has previously been inserted and the new fetches can be dropped.
+
+A less common but possible scenario is where one or more pending fetches are never acknowledged and remain listed in the metastore, and then a restart or partition reassignment causes refetches from the committed offset.  Take the situation where three insert blocks are in flight, but the ClickHouse service seems unreachable and the ClickPipes replica eventually fails and is restarted.  The three recorded fetches cover offset ranges `1000-1999`, `2000-2999`, and `3000-3999`. Two new fetches for the same partition, covering offsets `1000-2499`, and `2500-4499`, are retrieved in sequence.
+
+![](https://clickhouse.com/uploads/kafka_exactly_once_dec2026_image4_e43e0a4816.png)
+
+To replay these blocks in a way that ensures rejection if they are already present, we must resegment the incoming fetches in a way that matches the original insert attempts.  The incoming fetches are cut at the pending insert boundaries, resulting in four new blocks: `1000-1999`, `2000-2999`, `3000-3999`, and `4000-4499`. Each block is stamped with the corresponding descriptive deduplication token, and if any of the first three were in fact successfully inserted into ClickHouse initially, they will be dropped on the retry attempt.
+
+## Understanding the performance impact of exactly-once {#understanding_the_performance_impact_of_exactly_once}
+
+At this point, you might have started to wonder about the performance implications of the new *exactly-once* mode. Why wouldn’t we enable this by default?
+
+A ClickPipe with the default *at-least-once* semantics is optimized to use parallel processing threads: data from *multiple* partitions is accumulated in a single worker thread until a flush condition (insert size, number of rows, or a timeout) is met. This allows creating large insert blocks, which are essential for optimal ClickHouse performance.
+
+Replayable inserts complicate the process of forming large insert blocks, because each insert must now contain ordered offsets from a *single* partition. At the same time, processing threads should be assigned approximately equal workloads to avoid idle or capped CPU threads. As an example: if the ClickPipes replica has two processing threads and is assigned three partitions, permanently assigning each partition to a thread leaves one thread with twice the work, and throughput on those partitions may fall behind.
+
+In *exactly-once* mode, ClickPipes mitigates this by dynamically assigning partitions to worker threads. Fetches from a partition are pinned to a single accumulating worker until the batch is flushed to the writer thread, and the next fetch is then assigned to the least busy worker. This allows a single hot partition to be balanced among workers, while partitions with less throughput can still accumulate to larger block sizes before a flush.
+
+![](https://clickhouse.com/uploads/kafka_exactly_once_dec2026_image5_4df233b49b.png)
+
+For a well-partitioned pipe, the throughput cost of *exactly-once* mode is estimated at ~4–5%. It’s important to pay attention to your partition count and balance: each partition now creates a separate stream of insert blocks (and therefore ClickHouse parts), so too many low-traffic partitions lead to an inefficient pipeline. For high-throughput pipes, we recommend vertical scaling over horizontal scaling: a single ClickPipes vCPU can achieve 130MB/sec or more depending on format, compression, and payload shape, and larger replicas form large insert blocks more efficiently than multiple small replicas, which add Kafka coordination overhead.
+
+## Getting started {#getting_started}
+
+Hundreds of customers, like [Clay](https://clickhouse.com/videos/openhouse-nyc-clay), rely on the Kafka ClickPipe for reliable, scalable data ingestion from Kafka (and Kafka API-compatible) services. If you’ve been waiting for *exactly-once* mode to migrate your heavy-duty Kafka pipelines to a low-maintenance, high-performance solution integrated into ClickHouse Cloud, we encourage you to try ClickPipes! Check out the [Kafka ClickPipe](https://clickhouse.com/docs/integrations/clickpipes/kafka) [documentation](https://clickhouse.com/docs/integrations/clickpipes/kafka) to get started.
+
+<a id="footnote_1"></a>
+
+1. This is atomic because ClickHouse Cloud records the inserted part storage path (making it visible to ClickHouse queries) and the associated deduplication token in ClickHouse Keeper as part of a ClickHouse Keeper transaction.
+
+<a id="footnote_2"></a>
+
+2. ClickPipes adjusts fetch sizes as part of internal memory management, so the initial fetch could return a different number of messages.  Also, in normal operation ClickPipes combines fetches from multiple partitions into larger insert blocks to reduce ClickHouse part creation and merge pressure, and those fetches may be of different sizes and ordering than the original insert.  Finally, code or metadata changes might result in varying binary payloads.  Any of these variations will result in a different binary payload, a different hash, and failed ClickHouse deduplication.
+
+<a id="footnote_3"></a>
+
+3. For high throughput pipes, there can be multiple pending ranges because ClickPipes parallelizes writes to improve throughput
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3401-get-started-today-sign-up&utm_blogctaid=3401)
+
+---
+
+---
+
+## Horizontal autoscaling in ClickHouse Cloud: follow demand in fewer steps
+Published: 2026-12-15T18:59:43+00:00
+URL: https://clickhouse.com/blog/horizontal-autoscaling-in-clickhouse-cloud
+
+---
+title: "Horizontal autoscaling in ClickHouse Cloud: follow demand in fewer steps"
+date: "2026-12-15T18:59:43.952Z"
+author: "Sacheendra Talluri and Ashwath Singh"
+category: "Product"
+excerpt: "Horizontal autoscaling is now generally available in ClickHouse Cloud. You choose a replica size and set a minimum and maximum number of replicas."
+---
+
+# Horizontal autoscaling in ClickHouse Cloud: follow demand in fewer steps
+
+We are excited to announce that horizontal autoscaling is now generally available in ClickHouse Cloud. You choose a replica size and set a minimum and maximum number of replicas. As traffic rises, we add replicas to share the load. When traffic subsides, we remove the extra replicas.
+
+## TL;DR: When to choose horizontal vs vertical
+
+* **Choose horizontal autoscaling** when individual queries fit comfortably on a replica and the number running at once is what grows. Adding replicas typically brings capacity online faster than resizing them.  
+* **Choose vertical autoscaling** when a single query needs more memory than one replica can comfortably provide.
+
+## A morning dashboard rush and a year-end join
+
+At 9 a.m., hundreds of employees open the sales dashboard. Each query uses about 4 GB and fits comfortably on a 32 GB replica. As more people open the dashboard, new replicas can take a share of the incoming queries.
+
+Later, an analyst joins a year of orders to their line items to find the best-selling products. The join needs 40 GB on the replica running it. Even with nine 32 GB replicas available, that replica still has only 32 GB.
+
+![Dashboard queries spread across replicas while one large join needs more memory than a replica provides.](https://clickhouse.com/uploads/figure_1_query_fit_clear_outcomes_3418f9d587.png)
+
+*Figure 1. Concurrent dashboard queries and a join that exceeds the memory of one replica.*
+
+For the dashboard service, this means the team can set replica size based on the queries it runs and let the replica count vary throughout the day. This also gives the team room to handle more traffic once it reaches the largest replica size available to the service. Ingestion can also use additional replicas for concurrent inserts, and [SharedMergeTree](https://clickhouse.com/blog/clickhouse-cloud-boosts-performance-with-sharedmergetree-and-lightweight-updates) can use the replicas for concurrent merges.
+
+We built vertical autoscaling first because larger replicas can handle both heavier queries and more concurrent work. For the dashboard, though, the queries already fit. Adding replicas lets us bring capacity online faster.
+
+## Why horizontal scaling is faster than vertical scaling
+
+![Horizontal and vertical replica changes across two workload peaks.](https://clickhouse.com/uploads/figure_2_scaling_day_d62b8901eb.png)
+
+*Figure 2. An illustrative workload peaks at 1,000 queries per second. Horizontal scaling changes replica count, while vertical scaling replaces six replicas in two batches per transition. Both reach 576 GB of total memory at peak.*
+
+In Figure 2, we follow the dashboard service through two peaks in traffic. It starts the morning with six 32 GB replicas. When the first wave of queries arrives, horizontal autoscaling adds 6 more replicas.
+
+A second wave takes the service to 18 replicas. Across the three stages, total memory increases from 192 GB (6 x 32 GB) to 384 GB (12 x 32 GB) to 576 GB (18 x 32 GB).
+
+When traffic first falls from the peak, both approaches reduce total memory from 576 GB to 384 GB. With horizontal scaling, six of the eighteen 32 GB replicas finish their in-flight queries and stop. With vertical scaling, ClickHouse Cloud replaces all six 96 GB replicas using the [make-before-break](https://clickhouse.com/blog/make-before-break-faster-scaling-mechanics-for-clickhouse-cloud) policy. It starts three 64 GB replicas and waits until they’re ready before retiring three 96 GB replicas. It then replaces the other three the same way.
+
+Over the day, vertical scaling starts 24 replicas and retires 24. Horizontal scaling starts 12 and stops 12.
+
+Across the production services we measured, the median time to add capacity was 2.2 minutes with horizontal scaling and 8.6 minutes with vertical scaling (Table 1).
+
+Table 1. Median time in minutes from the scaling decision to completion across production services in several large regions. Timing starts at the scaling decision. The usual [interval between decisions](https://clickhouse.com/docs/products/cloud/features/autoscaling/horizontal-autoscaling#how-it-works) is 10 minutes.
+
+| Minutes | All services | Pods up to 64 GiB | Pods of 120 GiB or more |
+| :---- | :---- | :---- | :---- |
+| Vertical scale-up | 8.6 | 8.4 | 11.2 |
+| Horizontal scale-out | 2.2 | 0.5 | 4.0 |
+| Vertical scale-down | 8.4 | 8.4 | 13.5 |
+| Horizontal scale-in | 2.8 | 2.7 | 3.0 |
+
+This ability to scale out fast makes horizontal autoscaling a good fit for bursty workloads when concurrency grows over minutes.
+
+## How the autoscaler chooses a replica count
+
+The timings in Table 1 begin once the autoscaler has chosen a replica count. To make that choice, it looks at concurrent queries, CPU usage, and memory pressure. Consider a smaller spike on the same six-replica service. If every replica reaches 90% CPU, it exceeds the default utilization band of 45–80%. At a target of 60%, the CPU signal calls for nine replicas.
+
+`desired replicas = ceil(6 × 0.90 / 0.60) = 9`
+
+The autoscaler makes this calculation over a short and a long lookback window. CPU usage, concurrent query count, and memory pressure each yield a replica count. Within each window, the highest eligible count determines the recommendation. Any one signal can justify adding replicas, but the autoscaler needs data from all three signals before it can recommend removing replicas.
+
+The horizontal autoscaler uses the [two-window policy](https://clickhouse.com/blog/smarter-auto-scaling). When both windows call for more replicas, the autoscaler uses the long window’s count. The long window tracks the most recent high load, so the service reaches peak capacity in one step. When load falls, the short window lets the extra replicas go sooner.
+
+![Two checks before adding replicas: uneven CPU use and a single query using most replica memory.](https://clickhouse.com/uploads/figure_3_scale_out_checks_6352a63a1c.png)
+
+*Figure 3. Uneven CPU usage can suppress a CPU-based recommendation. High memory usage from a single query can suppress a memory-based recommendation.*
+
+### Why are my new replicas idle?
+
+If your service just scaled from six replicas to nine, your client may still be using its existing connections to the original six replicas. That can leave those six busy while the three new replicas sit idle.
+
+Each new connection can reach any available replica. For HTTP, the rebalancing works automatically due to the default connection keep alive timeout of 30 seconds, so clients that reuse connections will gradually pick up the new replicas.
+
+For both HTTP and TCP connections, it is better to set the maximum connection lifetime in your client pool to 30 seconds. This lets the traffic rebalance faster after scale-out. While traffic is still high, check query counts per replica to see whether the new replicas are picking up work.
+
+### Why is my instance not scaling out?
+
+For each CPU observation, the autoscaler measures the gap between the busiest and least busy replicas as a fraction of the busiest replica’s CPU usage. Only observations with readings from every active replica and a sufficiently even load can justify scale-out. The same check applies to concurrent query counts. Neither check affects scale-in.
+
+### When one query drives memory pressure
+
+The analyst’s join illustrates another reason to keep the replica count steady. An out-of-memory event can mean that many queries are competing for memory, or that one query needs more memory than a replica can provide. Before scaling out due to memory pressure, the autoscaler checks the peak memory per query. By default, the autoscaler suppresses the memory-based scale-out if one query consumes 80% or more of the replica’s memory.
+
+The 80% check applies even when a large join runs alongside smaller queries that could use the extra capacity. CPU usage or query concurrency can still trigger scale-out independently.
+
+If you expected more replicas during a memory spike, start with the largest query. Compare the highest `memory_usage` recorded for a single query in [`system.query_log`](https://clickhouse.com/docs/reference/system-tables/query_log) during the spike with the memory of one replica. If the query reached the configured threshold (80% by default), the autoscaler may have suppressed the memory-based recommendation.
+
+## How to enable it
+
+* Choose a fixed replica size that leaves room for your largest query, concurrent queries, and background work. We recommend at least 16 GB per replica.  
+* Keep peak memory per query below a quarter of replica memory, ideally at or below an eighth. On a 16 GB replica, that means under 4 GB per query, preferably 2 GB or less.  
+* Set the maximum replica count to be greater than the minimum in your service settings. Check that clients distribute new connections across the available replicas.  
+* Horizontal autoscaling can be configured from the UI, API, and using Terraform.
+
+![ClickHouse Cloud settings for horizontal autoscaling with minimum and maximum replica counts.](https://clickhouse.com/uploads/figure_4_settings_framed_dark_ui_4354415ca0.png)
+
+```hcl
+resource "clickhouse_service" "horizontal_service" {
+  name           = "My Horizontally-Scaling Service"
+  cloud_provider = "aws"
+  region         = "us-east-1"
+  idle_scaling   = true
+
+  ip_access = [
+    {
+      source      = "192.168.2.63"
+      description = "Test IP"
+    }
+  ]
+
+  autoscaling_mode      = "horizontal"
+  min_replicas          = 3
+  max_replicas          = 10
+  min_replica_memory_gb = 16
+  max_replica_memory_gb = 16
+
+  idle_timeout_minutes = 5
+
+  password_hash = "n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=" # base64 encoded sha256 hash of "test"
+}
+```
+
+Horizontal autoscaling is available on the Scale and Enterprise plans. The [horizontal autoscaling setup guide](https://clickhouse.com/docs/products/cloud/features/autoscaling/horizontal-autoscaling) covers replica limits and client connection settings.
+
+
+---
+
+## Self-service AWS PrivateLink for ClickHouse Managed Postgres
+Published: 2026-12-15T12:46:21+00:00
+URL: https://clickhouse.com/blog/self-service-aws-privatelink-for-clickhouse-managed-postgres
+
+---
+title: "Self-service AWS PrivateLink for ClickHouse Managed Postgres"
+date: "2026-12-15T12:46:21.911Z"
+author: "Timur Solodovnikov"
+category: "Product"
+excerpt: "Set up AWS PrivateLink for ClickHouse Managed Postgres through the console, API, or Terraform to connect privately from your VPC."
+---
+
+# Self-service AWS PrivateLink for ClickHouse Managed Postgres
+
+Today we're announcing [AWS PrivateLink for ClickHouse Managed Postgres](https://clickhouse.com/docs/products/managed-postgres/aws-privatelink). ClickHouse Cloud has had PrivateLink since 2023, but Managed Postgres is deployed differently, so we built it from scratch. Here's how it works.
+
+## Why private connectivity matters {#why_private_connectivity_matters}
+
+Secure connectivity is essential. Managed Postgres supported connectivity via public endpoints from day one, which remains secure since you can apply IP filters to block untrusted IP addresses. However, this model does not suit every customer for several reasons:
+
+1. **Security requirements:** For some customers, connecting to Postgres through public endpoints is not acceptable
+
+1. **No internet access:** VPCs deployed without internet access cannot reach public IP addresses, so they can’t reach Postgres instances on public IP addresses.
+
+1. **Cost considerations:** To reach public endpoints, a VPC needs a [NAT Gateway](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html) to translate private IP addresses to public ones. Running a NAT gateway can be significantly more expensive than routing traffic via PrivateLink.
+
+Keeping database traffic inside your own VPC avoids these issues: Postgres is never reached through a public endpoint, VPCs without internet access can still connect, and you don't need a NAT Gateway to reach it. AWS PrivateLink makes this possible by letting you connect to your Managed Postgres instance from your AWS VPC without exposing traffic to the public internet. Each instance gets its own endpoint service, and every connection must be explicitly approved by you before it can reach Postgres.
+
+## The old support-ticket flow compared with self-service model {#the_old_support-ticket_flow_compared_with_self-service_model}
+
+Until now, setting up AWS PrivateLink for Managed Postgres required opening a support ticket. Customers provided their Organization ID, Instance ID, and AWS Account IDs, waited for manual provisioning, and then completed the setup in AWS. While this process worked for a single database, it scaled poorly when provisioning instances via deployment pipelines, managing infrastructure as code, or needing immediate connectivity. Additionally, API or Terraform configuration was not feasible under this manual workflow.
+
+To address the problems rooted in manual Private Link provisioning, we decided to build Private Link provisioning into our control plane. The Private Link reconcile process is a core part of our control plane, so ClickHouse Cloud users get full control of private connectivity through the UI, API and Terraform. This feature significantly improves the user experience and reduces the load on our Support team. Now you set it up yourself, without a support ticket: create the endpoint service of your instance in the ClickHouse Cloud console, with the API or with Terraform, and get its service name in about 5 to 10 minutes. Then create a VPC endpoint in your AWS account and add its endpoint ID to the allowlist of your instance.
+
+## How it works {#how_it_works}
+
+[AWS PrivateLink](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-aws-services.html#interface-endpoint-overview) lets you connect your VPC to services running in other VPCs or AWS accounts, without sending traffic over the public internet. You create an interface VPC endpoint in your own VPC, which gets private IP addresses there. All traffic stays inside the AWS network, which makes the connection more secure and easier to manage, with no need for internet gateways, VPC peering, or public IPs.
+
+> The ClickHouse Managed Postgres Team worked closely with our partners at [Ubicloud](https://www.ubicloud.com/), an open-source cloud company, and implemented PrivateLink in the open-source Ubicloud [codebase](https://github.com/ubicloud/ubicloud).
+
+When PrivateLink is created, ClickHouse Postgres control plane provisions a few required infrastructure items:
+
+- [**Network Load Balancer**](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html) **(NLB)**:  We create an NLB in each availability zone (AZ). AWS PrivateLink does not support cross-AZ connectivity, so to offer connectivity in every available zone, we provision an NLB in all AZs.
+
+- [**Endpoint Service**](https://docs.aws.amazon.com/vpc/latest/privatelink/create-endpoint-service.html#create-endpoint-service-nlb): the endpoint service is an infrastructure piece that powers AWS Private Link. It exposes applications behind NLB to Private Link customers.
+
+PrivateLink reconcile process is hooked into the Postgres failover logic, so the NLB always points to the current Postgres primary server. Every connection must be explicitly approved by customers, only after approval clients can establish connection to Postgres server. This guarantees that connections come only from authorized VPCs.
+
+Here is what happens when a client connects. Your application connects to the interface VPC endpoint in your own VPC, using the private hostname of your instance or the DNS names AWS creates for the endpoint. AWS PrivateLink carries that traffic to the endpoint service of your instance without going over the public internet. The endpoint service always points to the current Postgres primary, so connections keep working after a failover. It forwards port 5432 for direct connections and 6432 for PgBouncer. Traffic only flows once you have added the endpoint ID to the allow list of your instance.
+
+The diagram below shows the architecture described earlier. Traffic from customer VPCs is forwarded only after the connection is approved, and the NLB always follows the primary Postgres server.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image1_cea913d17c.mp4" type="video/mp4" />
+</video>
+
+Here are a few key design choices worth highlighting:
+
+- **Explicit Approval:** Every PrivateLink connection requires explicit approval. A new endpoint connection remains in a *Pending acceptance* state until you add its VPC Endpoint ID to the allowlist for your Postgres instance.
+
+- **Direct and PgBouncer Connections:** The endpoint service forwards port 5432 for direct Postgres connections and port 6432 for [PgBouncer](https://clickhouse.com/docs/products/managed-postgres/connection#pgbouncer).
+
+- **Built for Failover:** The endpoint service continuously targets the current primary for of your instance, ensuring the same hostname remains functional after a failover.
+
+- **Ingress only:** PrivateLink for Managed Postgres only handles connections initiated from your VPC. It cannot be used to route outbound connections from Managed Postgres to services in your VPC.
+
+- **Dual-Stack Support:** PrivateLink for Managed Postgres supports both IPv4 and IPv6 addressing.
+
+## Getting started {#getting_started}
+
+In general, Private Link configuration is a three-step process:
+
+1. Create the AWS endpoint service for Managed Postgres in ClickHouse Cloud.
+
+1. Create a VPC endpoint in your AWS account.
+
+1. Add the VPC endpoint ID to the allowlist of your instance.
+
+PrivateLink can be configured via the ClickHouse Cloud console, Terraform, or API. Each option is detailed below.
+
+### ClickHouse Cloud console
+
+The ClickHouse Cloud console allows you to configure PrivateLink and enable private DNS integration. It requires a bunch of steps, but worry not, you can automate the process using Terraform or the API.
+
+#### 1. Create the AWS endpoint service for Managed Postgres
+
+This step provisions PrivateLink infrastructure for Postgres instance. It takes a few minutes and is a one time process. Once the step is done, the form will show “Service name” that should be used in next steps.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image2_d37f3372ae.mp4" type="video/mp4" />
+</video>
+
+#### 2. Create a VPC endpoint in your AWS account
+
+Use the Service name from the previous step to create an [Interface endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html) in your AWS account (in the AWS console: VPC → Endpoints → Create endpoint, with the endpoint type "Endpoint services that use NLBs and GWLBs"). Leave the "Enable private DNS name" checkbox unchecked for now; we will enable it after the endpoint is approved. Once the endpoint is created, you should use Endpoint ID in the next step.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image3_5e6d8406cd.mp4" type="video/mp4" />
+</video>
+
+#### 3. Add the VPC endpoint ID to the allowlist of your instance
+
+Add the Endpoint ID from “Step 2” to the allowlist. The endpoint status will transition from *Pending acceptance* to *Pending*, and eventually to *Available*. Note that even after moving to the *Available* state, initial connections may briefly time out while the AWS control plane reconciles the network setup.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image4_596dcb04b9.mp4" type="video/mp4" />
+</video>
+
+#### 4. Enable private DNS name
+
+This step is optional. Once "Create the AWS endpoint service for Managed Postgres" is completed, the connection dialog will show an additional option: "Private link". This option uses a private DNS hostname that is not published to public DNS records. AWS PrivateLink supports automatic DNS configuration to seamlessly manage this hostname. Enabling this setting automatically injects a DNS record into your VPC that points the private DNS hostname to the VPC endpoint. Note that domain ownership verification on the ClickHouse control plane may take 5-10 minutes after completing Step 1. If you try to enable Private link before verification completes, AWS will return an error. In this case, wait 5-10 minutes and try again.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image5_a8a0075608.mp4" type="video/mp4" />
+</video>
+
+#### 5. Remove VPC endpoint from allow list
+
+Removing a VPC Endpoint ID from the allowlist triggers the ClickHouse control plane to reject the connection, immediately blocking traffic from that endpoint to the Postgres instance.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image6_cb8a1df2b0.mp4" type="video/mp4" />
+</video>
+
+### Terraform
+
+Private Link resources require [ClickHouse Terraform provider](https://registry.terraform.io/providers/ClickHouse/clickhouse/latest/docs) v3.45.0 or later. They’re in beta, and their behavior may change in future versions. See the provider [releases](https://github.com/ClickHouse/terraform-provider-clickhouse/releases) and the [resource examples](https://registry.terraform.io/providers/ClickHouse/clickhouse/3.45.0/docs/resources/postgres_private_endpoint#example-usage) for details.
+
+The example below creates ClickHouse Managed Postgres instance, Private Endpoint  and adds 2 VPC Endpoint IDs to allow list.
+
+```hcl
+# Install ClickHouse Terraform provider
+terraform {
+  required_providers {
+    clickhouse = {
+      source  = "ClickHouse/clickhouse"
+      version = ">= 3.45.0"
+    }
+  }
+}
+
+# Credentials are read from the environment:
+# CLICKHOUSE_ORG_ID, CLICKHOUSE_TOKEN_KEY, CLICKHOUSE_TOKEN_SECRET
+provider "clickhouse" {}
+
+variable "region" {
+  description = "AWS region for the Postgres service"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "postgres_password" {
+  description = "Password for the Postgres service"
+  type        = string
+  sensitive   = true
+}
+
+# Create "pg-privatelink-demo" Postgres resource
+resource "clickhouse_postgres_service" "pg" {
+  name           = "pg-privatelink-demo"
+  cloud_provider = "aws"
+  region         = var.region
+  size           = "m6gd.large"
+  password       = var.postgres_password
+}
+
+# Exposes the Postgres service through AWS PrivateLink
+resource "clickhouse_postgres_private_endpoint" "pg" {
+  postgres_id = clickhouse_postgres_service.pg.id
+}
+
+# Allowlist of VPC endpoints that may connect - replace with your own IDs
+resource "clickhouse_postgres_private_endpoint_attachment" "pg" {
+  postgres_id = clickhouse_postgres_private_endpoint.pg.postgres_id
+  allowed_vpc_endpoints = {
+    "vpce-0123456789abcdef0" = { description = "app VPC" }
+    "vpce-0fedcba9876543210" = { description = "analytics VPC" }
+  }
+}
+
+# Use this service name when creating the VPC endpoint on the AWS side
+output "endpoint_service_name" {
+  value = clickhouse_postgres_private_endpoint.pg.endpoint_service_name
+}
+
+# Connect to Postgres through this hostname from inside the VPC
+output "private_hostname" {
+  value = clickhouse_postgres_private_endpoint.pg.private_hostname
+}
+```
+
+### API
+
+Please refer to [OpenAPI documentation for Managed Postgres](https://clickhouse.com/docs/products/cloud/api-reference/postgres/postgres-private-endpoint-get), which covers operations such as [creating an endpoint service](https://clickhouse.com/docs/products/cloud/api-reference/postgres/postgres-private-endpoint-post) and [managing connections allowlists](https://clickhouse.com/docs/products/cloud/api-reference/postgres/postgres-private-endpoint-patch). The steps are similar: first you need to create an endpoint service using [privateEndpoint POST](https://clickhouse.com/docs/products/cloud/api-reference/postgres/postgres-private-endpoint-post) call and later add the VPC endpoint ID to the allowlist of your instance using [privateEndpoint PATCH](http://privateEndpoint) call.
+
+## DNS {#dns}
+
+DNS plays a crucial role in Private Link for Managed Postgres, especially for TLS. While ClickHouse is not responsible for DNS setup and we cannot cover all edge-cases in our documents, I want to cover some possible setups.
+
+### Private DNS names
+
+The [Private DNS names](https://aws.amazon.com/about-aws/whats-new/2020/01/aws-privatelink-supports-private-dns-names-internal-3rd-party-services/) feature is the simplest way to configure DNS for Private Link; we covered it in **Getting started / ClickHouse Cloud console**. The  private.* hostname part of the certificate we issue for Managed Postgres allows you to connect to Postgres with `sslmode=verify-full`:
+
+<pre><code type='click-ui' language='bash'>
+$ psql "host=&lt;hostname&gt; user=&lt;user&gt; sslmode=verify-full"
+</code></pre>
+
+Just enable Private DNS names, wait for a couple of minutes, and AWS will take care of DNS for you.
+
+### Endpoint DNS names
+
+When you create an Interface endpoint, AWS creates a publicly available DNS record that resolves to the IP addresses of your endpoint. It also creates zonal DNS records:
+
+
+![](https://clickhouse.com/uploads/privatelink_dec2026_image7_bbb7668db4.png)
+
+You can use the “DNS names” for connectivity, but be aware that this FQDN is not a Postgres certificate, which means sslmode=verify-full will not work, resulting in errors such as:
+
+```shell
+$ psql "host=vpce-0c6b0a1c883b7b856-gwniczt3.vpce-svc-0141e752249896803.us-east-1.vpce.amazonaws.com port=5432 user=postgres dbname=postgres sslmode=verify-full sslrootcert=cert.pem"
+psql: error: connection to server at "vpce-0c6b0a1c883b7b856-gwniczt3.vpce-svc-0141e752249896803.us-east-1.vpce.amazonaws.com" (10.0.2.5), port 5432 failed: server certificate for "pgp5gcdvwpka3myf5ae56yh63z.c0.us-east-1.aws.pg.clickhouse.cloud" (and 2 other names) does not match host name "vpce-0c6b0a1c883b7b856-gwniczt3.vpce-svc-0141e752249896803.us-east-1.vpce.amazonaws.com"
+```
+
+If you want to use AWS-generated DNS names with TLS, use `sslmode=verify-ca` or `sslmode=require`. This option might be useful if you architect your applications to use zonal DNS to avoid cross-az traffic.
+
+### Hosted private DNS zone
+
+This option is useful when you can't use Private DNS names or rely on third-party DNS servers in AWS. The idea is to create a private DNS zone for your Postgres domain, associate it with your VPC, and add a CNAME record that points to the endpoint DNS name I covered previously. Postgres clients keep connecting to the familiar clickhouse.cloud hostname, and the VPC resolver sends them to the endpoint's private IPs, so traffic stays on PrivateLink:
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/privatelink_dec2026_image8_273904f902.mp4" type="video/mp4" />
+</video>
+
+## Conclusion {#conclusion}
+
+PrivateLink for Managed Postgres is now fully self-service. You can set it up from the ClickHouse Cloud console, the API or Terraform, without opening a support ticket. Every connection needs your explicit approval, and the endpoint keeps working after a failover. To get started, follow the [step-by-step guide in our docs](https://clickhouse.com/docs/products/managed-postgres/aws-privatelink).
+
+*Thanks to my colleagues David Wheeler and Gülçin Yıldırım Jelinek for their review of this post.*
+
+---
+
+## Get started with ClickHouse Managed Postgres today
+
+Interested in seeing how ClickHouse Managed Postgres works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?intent=pg&loc=blog-cta-3388-get-started-with-clickhouse-managed-postgres-today-sign-up&utm_blogctaid=3388)
+
+---
 
 ---
 
