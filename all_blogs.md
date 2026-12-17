@@ -1,6 +1,653 @@
 # ClickHouse Blogs
-Last updated: 2026-12-16 16:46:52 UTC
-Total blogs: 1082
+Last updated: 2026-12-17 12:31:04 UTC
+Total blogs: 1087
+
+---
+
+## Vector search without a vector index: quantized codecs in ClickHouse
+Published: 2026-12-17T10:40:34+00:00
+URL: https://clickhouse.com/blog/vector-search-without-a-vector-index-quantized-codecs-in-clickhouse
+
+---
+title: "Vector search without a vector index: quantized codecs in ClickHouse"
+date: "2026-12-17T10:40:34.101Z"
+author: "Shankar Iyer and Zheguang Zhao"
+category: "Engineering"
+excerpt: "ClickHouse’s experimental quantized codecs let a similarity search scan compact codes and read full embeddings only for a shortlist of candidates. ClickHouse writes the codes as data arrives, with no vector index to build or maintain."
+---
+
+# Vector search without a vector index: quantized codecs in ClickHouse
+
+## TL;DR
+
+ClickHouse’s experimental quantized codecs let a similarity search scan compact codes and read full embeddings only for a shortlist of candidates. ClickHouse writes the codes as data arrives, with no vector index to build or maintain.
+
+## Introduction
+
+ClickHouse provides real-time analytics across a wide range of data types, from numeric and text to geospatial and JSON. But what about vector embeddings? Imagine a new Hacker News post just landed. How do you find the ten posts most like it? Each post has an embedding, a vector of numbers that represents its content. Posts about similar topics tend to have embeddings that point in similar directions. We measure that with cosine distance: the closer the directions, the smaller the distance.
+
+ClickHouse can find those neighbors quickly with [**HNSW**](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/annindexes#using-a-vector-similarity-index), a graph index for vector search. But building that graph is expensive. For each new vector, ClickHouse traverses the graph to find nearby vectors and connect them. Vectors that are close in the graph can be far apart in memory, so following those connections can cause frequent CPU cache misses. ClickHouse does this work for every new data part and repeats it when parts merge. On a table that receives a steady stream of inserts, that work adds up.
+
+When fast, continuous ingestion is the priority, [**quantized codecs**](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/annindexes#vector-search-with-quantized-codecs) are worth testing. Quantized codecs write a compact code alongside each embedding on insert. Queries can scan those codes directly using the same parallel, columnar execution that ClickHouse uses for analytics. Also, during insert or merge, ClickHouse does not need to spend CPU cycles building a graph index. 
+
+In this blog, we’ll use quantized codecs to find closest matches among Hacker News posts. We’ll follow the search from compact codes to full embeddings, then compare its speed and accuracy with exact scan and HNSW. We’ll also measure what happens as new posts arrive, when ClickHouse writes fresh data and later merges it.
+
+## Why scan compact codes?
+
+An exact scan computes the distance from the query vector to the full embedding of every eligible post. Could we use a smaller representation to find the most promising posts, then read their full embeddings?
+
+That’s the idea behind [quantization](https://huggingface.co/blog/embedding-quantization). Think of rounding 0.81 and 0.84 to one decimal place. Both become 0.8. With fewer possible values, we can use fewer bits to represent them. For vector search, we can afford to lose some precision on the first pass if the smaller representation still gives us a good estimate of which posts are close.
+
+ClickHouse offers two ways to make that trade-off. [QBit](https://clickhouse.com/blog/qbit-vector-search) lets each query choose how many bits of the original coordinates to read. It needs no separate search code. With `Quantized`, you choose the encoding when you define the column. On insert, ClickHouse keeps the full embedding in the `vec` column data file on disk and writes the compact code to a separate `vec.quantized` column data file. ClickHouse can scan that smaller file in parallel without reading the full embeddings.
+
+Each Hacker News embedding has 384 `Float32` coordinates. At 52 bytes per post, the [RaBitQ](https://arxiv.org/abs/2405.12497) codes are about one-thirtieth the size of the original 1,536-byte vectors. We’ll see how RaBitQ builds that code after we’ve tried a search.
+
+To find the ten closest posts, ClickHouse searches in two steps:
+
+1. **Build a shortlist.** ClickHouse applies any SQL filters, scans the eligible posts’ quantized codes, and estimates their distances from the query vector. It deliberately keeps more than ten candidates. With `LIMIT 10` and `vector_search_index_fetch_multiplier = 5`, it keeps up to 50.
+2. **Rescore the candidates.** ClickHouse reads the full embeddings for those candidates, computes their exact cosine distances, and returns the closest ten. A post that ranked twelfth by its code can still finish eighth once we compare the full vectors.
+
+Let’s use the embedding on search term “[Opus 1.2 Released](https://news.ycombinator.com/item?id=14598136)” as our query. How quickly can we find ten similar posts among 300,000, and does our shortlist of 50 give us the same ten as an exact scan?
+
+## Search 300,000 Hacker News posts
+
+We ran the examples on a single AWS EC2 `m6i.8xlarge` instance with 32 vCPUs, 128 GiB of RAM, and EBS storage, using ClickHouse 26.11.16.15. The query-result cache was disabled.
+
+Let's first load 300,000 posts from a [public Hacker News dataset](https://clickhouse.com/docs/get-started/sample-datasets/hacker-news-vector-search). Each post has a 384-dimensional embedding from [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). Declaring the `Quantized` codec on the vector column tells ClickHouse to build a code for each post as it arrives. The codec shipped in [ClickHouse 26.7](https://clickhouse.com/blog/clickhouse-release-26-07). This example uses the `enable_quantized_codec` setting introduced in 26.8.
+
+```sql
+SET enable_quantized_codec = 1;
+
+CREATE TABLE hackernews
+(
+    id         UInt32,
+    title      String,
+    type       LowCardinality(String),
+    post_score Int32,
+    vec        Array(Float32) CODEC(Quantized('rabitq', 384))
+)
+ENGINE = MergeTree ORDER BY id;
+
+INSERT INTO hackernews
+SELECT id, title, JSONExtractString(metadata, 'type'), post_score, vector
+FROM s3(
+    concat(
+        'https://clickhouse-datasets.s3.amazonaws.com/',
+        'hackernews-miniLM/hackernews_part_1_of_1.parquet'
+    ),
+    NOSIGN
+)
+WHERE length(vector) = 384
+LIMIT 300000
+-- Preserve file order so each run loads the same 300,000 posts.
+-- Limit parallelism to help reproduce the two-part layout used below.
+SETTINGS
+    input_format_parquet_preserve_order = 1,
+    max_threads = 1, max_insert_threads = 1;
+
+```
+
+Now find the ten posts closest to “Opus 1.2 Released” (ID `14598136`). The query takes that post’s vector as its reference and orders the candidates by cosine distance. A smaller distance means a closer match.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 14598136) AS reference_vec
+SELECT id, title, cosineDistance(vec, reference_vec) AS distance
+FROM hackernews
+ORDER BY distance
+LIMIT 10
+SETTINGS vector_search_use_quantized_codes = 1, 
+          vector_search_index_fetch_multiplier = 5;
+```
+
+**Ten closest posts to “Opus 1.2 Released”**
+
+| Post ID | Title | Cosine distance |
+| :--- | :--- | :--- |
+| 14597901 | Opus 1.2 Released | 0 |
+| 14598136 | Opus 1.2 Released | 0 |
+| 14567786 | Tensorflow 1.2 released | 0.21577787 |
+| 11196179 | Pirouette 0.1.0 released | 0.24390322 |
+| 11243159 | Jare.io, 0.1 released | 0.24638718 |
+| 11002682 | Magit v2.5 released | 0.25274807 |
+| 11139937 | WINE 1.9.4 Released | 0.25798035 |
+| 11107986 | Musl 1.1.13 released | 0.26111197 |
+| 14735688 | Astropy 2.0 Released | 0.26551956 |
+| 11192888 | C4H 2.0 released | 0.26562124 |
+
+**Search latency across all 300,000 posts**
+
+| Search method | Median | p95 | Recall@10 |
+| :--- | :--- | :--- | :--- |
+| Exact scan | 314.9 ms | 319.2 ms | 10/10 |
+| RaBitQ ×5 | 52.0 ms | 55.4 ms | 10/10 |
+| HNSW ×1 | 9.5 ms | 10.0 ms | 10/10 |
+
+After one warm-up per method, we timed 25 repetitions of the same Opus query. The table shows median and p95 latency. Recall@10 is the fraction of the exact scan’s ten nearest neighbors that each method returned. A score of 10/10 means it found all ten. The x value is the fetch multiplier, which ClickHouse multiplies by the LIMIT to calculate the number of candidates which the initial shortlisting step returns. For example, `LIMIT 10`, RaBitQ ×5 shortlists up to 50 posts for exact rescoring. HNSW ×1 sets a target of ten candidates for each graph search.
+
+## What does ClickHouse read to find the top 10?
+
+Suppose we want only stories that earned at least 50 points. We can keep the same search and add two conditions to the `WHERE` clause.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 14598136) AS reference_vec
+SELECT id, title, cosineDistance(vec, reference_vec) AS distance
+FROM hackernews
+WHERE type = 'story' AND post_score >= 50
+ORDER BY distance
+LIMIT 10
+SETTINGS
+    vector_search_use_quantized_codes = 1,
+    vector_search_index_fetch_multiplier = 5
+```
+
+**Ten closest stories with at least 50 points**
+
+| Post ID | Title | Cosine distance |
+| :--- | :--- | :--- |
+| 14598136 | Opus 1.2 Released | 0 |
+| 11139937 | WINE 1.9.4 Released | 0.25798035 |
+| 14432976 | ReactOS 0.4.5 Released | 0.2680658 |
+| 14548285 | Tails 3.0 Released | 0.269413 |
+| 11117510 | ReactOS 0.4.0 Released | 0.27932322 |
+| 11121734 | Go 1.6 is Released | 0.32181334 |
+| 14570997 | Calibre 3 released | 0.34548616 |
+| 14549890 | React v15.6.0 Released | 0.36514884 |
+| 1102633 | Rails 3.0 Beta Release | 0.38524848 |
+| 17357177 | Erlang OTP 21.0 is Released | 0.40746844 |
+
+**Search latency with the story and score filters**
+
+| Search method | Median | p95 | Recall@10 |
+| :--- | :--- | :--- | :--- |
+| Exact scan | 315.0 ms | 319.0 ms | 10/10 |
+| RaBitQ ×5 | 50.9 ms | 54.1 ms | 10/10 |
+| HNSW ×5 | 11.8 ms | 12.9 ms | 10/10 |
+| HNSW ×250 | 18.3 ms | 18.8 ms | 10/10 |
+
+Here the multiplier acts at different stages. RaBitQ ×5 selects up to 50 candidates after applying the story and score filters. HNSW searches the graph first. With `LIMIT 10`, ×5 requests up to 50 candidates per graph search and ×250 requests up to 2,500, giving the filters more candidates to work with. Both HNSW runs achieved full recall on this two-part table.
+
+Of the 300,000 posts, 2,531 met both filters. `EXPLAIN PLAN` shows the two stages, with the target vector as `reference_vec`:
+
+```text
+Output: id, title, cosineDistance(vec, reference_vec)
+
+Limit (preliminary LIMIT)
+│  Limit 10
+│  Offset 0
+└──Sorting (Sorting for ORDER BY)
+   │  Sort description: cosineDistance(vec, reference_vec) ASC
+   │  Limit 10
+   └──JoinLazyColumnsStep
+      ├──Limit (quantized shortlist limit)
+      │  │  Limit 50
+      │  │  Offset 0
+      │  └──Sorting (quantized shortlist sort)
+      │     │  Sort description: __quantizeDistance(
+      │     │      vec.quantized, reference_vec, 'rabitq', 384, 0, 0
+      │     │  ) ASC
+      │     │  Limit 50
+      │     └──ReadFromMergeTree (hackernews)
+      │           Read type: Default
+      │           Parts: 2 | Granules: 46
+      │           Output: vec.quantized, _part_offset, _part_starting_offset
+      │           Prewhere filter
+      │           Prewhere filter column:  post_score >= 50 AND type = 'story'
+      │           Indexes:
+      │             PrimaryKey
+      │               Condition: true
+      │               Parts: 2/2
+      │               Granules: 46/46
+      │             Ranges: 2
+      └──LazilyReadFromMergeTree
+            Lazily read columns: id, title, vec
+```
+
+ClickHouse applies the story and score filters, scans the compact codes, and keeps up to 50 candidates. It [fetches their original vectors](https://clickhouse.com/blog/clickhouse-gets-lazier-and-faster-introducing-lazy-materialization) for exact rescoring. The shortlist reads its 52-byte codes from `vec.quantized`.
+
+You can see the code file alongside the original vectors in the largest data part.
+
+```bash
+PART=$(clickhouse client -q "
+    SELECT path
+    FROM system.parts
+    WHERE table = 'hackernews' AND active
+    ORDER BY rows DESC
+    LIMIT 1
+")
+ls -lh "$PART"/vec*.bin
+```
+
+```text
+263M  vec.bin             # original vectors
+8.9M  vec.quantized.bin   # RaBitQ codes
+1.4M  vec.size0.bin       # array lengths
+```
+
+**Vector files in the largest part**
+
+| File in largest part | Bytes | Contents |
+| :--- | :--- | :--- |
+| vec.bin | 274,949,639 | Original Float32 vectors |
+| vec.quantized.bin | 9,308,623 | 52-byte RaBitQ codes |
+| vec.size0.bin | 1,432,342 | Array lengths |
+
+This part contains 178,999 posts. The RaBitQ code file occupies 9.31 MB, about one-thirtieth the size of the 275 MB file containing the original vectors. How does RaBitQ fit enough information into 52 bytes per post to recognize similar posts?
+
+## How RaBitQ turns 384 dimensions into a 52-byte code
+
+Of the 52 bytes in a RaBitQ code, 48 store one sign bit for each of the 384 coordinates. The other four store a correction factor. Before RaBitQ takes those signs, it rotates the embedding.
+
+### What does rotating a vector do?
+
+Imagine an arrow pointing from the origin to `(1, 0)`. Turn it 45° counterclockwise and its tip moves to about `(0.707, 0.707)`. The arrow is still one unit long, but now its length is spread across both coordinates. If you turn a second arrow by the same amount, the angle between the two stays the same.
+
+RaBitQ applies the same rotation to every embedding in the column and to the query vector. That preserves the cosine distance between them. The benefit comes when RaBitQ keeps just the sign of each rotated coordinate. A large coordinate and a tiny one each get one bit, so a few large coordinates can be poorly represented. Rotation mixes their values across many coordinates, giving the sign bits a better chance of capturing the vector’s direction.
+
+Let’s see what that looks like for “Opus 1.2 Released.” The first query plots the 384 coordinates of the original embedding. The second uses [`randomHadamardTransform`](https://clickhouse.com/docs/reference/functions/regular-functions/array-functions#randomHadamardTransform) to illustrate the rotation in SQL. When ClickHouse writes a RaBitQ code on insert, the codec performs its own rotation internally.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 14598136) AS r
+SELECT round(tupleElement(h, 1), 3) AS bin_from,
+       bar(tupleElement(h, 3), 0, 100, 40) AS coordinates
+FROM (SELECT arrayJoin(histogram(12)(x)) AS h FROM (SELECT arrayJoin(r) AS x))
+ORDER BY bin_from
+```
+
+| bin_from | coordinates |
+| :--- | :--- |
+| -0.133 | `███▋` |
+| -0.11 | `███` |
+| -0.087 | `████████████` |
+| -0.058 | `███████████████████████████` |
+| -0.028 | `██████████████████████████████████` |
+| 0.002 | `████████████████████████▎` |
+| 0.025 | `██████████████████▏` |
+| 0.043 | `█████████████▋` |
+| 0.062 | `████████▏` |
+| 0.081 | `█████▊` |
+| 0.103 | `██▉` |
+| 0.138 | `▋` |
+
+Now apply three rotations with different seeds to the same embedding and plot its coordinates again.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 14598136) AS v,
+     randomHadamardTransform(
+         randomHadamardTransform(
+             randomHadamardTransform(v, 1), 2
+         ), 3
+     ) AS r
+SELECT round(tupleElement(h, 1), 3) AS bin_from,
+       bar(tupleElement(h, 3), 0, 100, 40) AS coordinates
+FROM (SELECT arrayJoin(histogram(12)(x)) AS h FROM (SELECT arrayJoin(r) AS x))
+ORDER BY bin_from
+```
+
+| bin_from | coordinates |
+| :--- | :--- |
+| -0.186 | `▍` |
+| -0.174 | `▊` |
+| -0.141 | `██▋` |
+| -0.102 | `██████████▎` |
+| -0.072 | `████████████████▊` |
+| -0.046 | `███████████████████████████▊` |
+| -0.022 | `██████████████████████████▌` |
+| 0.002 | `███████████████████████▊` |
+| 0.024 | `██████████████████▋` |
+| 0.049 | `█████████████████▍` |
+| 0.076 | `██████` |
+| 0.103 | `██▎` |
+
+After rotation, the coordinates form a more nearly bell-shaped distribution around zero. The histogram shows what happened to one vector.
+
+To check what happened to similarity, take two posts and apply the same rotation to both. Compare their norms, L2 distance, and cosine distance before and after the transform.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 11) AS a,
+     (SELECT vec FROM hackernews WHERE id = 14598136) AS b,
+     randomHadamardTransform(a, 1) AS ra,
+     randomHadamardTransform(b, 1) AS rb
+SELECT
+    round(L2Norm(a), 5)               AS norm,
+    round(L2Norm(ra), 5)              AS norm_rot,
+    round(L2Distance(a, b), 5)        AS distance,
+    round(L2Distance(ra, rb), 5)      AS distance_rot,
+    round(cosineDistance(a, b), 5)    AS angle,
+    round(cosineDistance(ra, rb), 5)  AS angle_rot
+```
+
+| norm | norm_rot | distance | distance_rot | angle | angle_rot |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 1 | 1.37403 | 1.37403 | 0.94399 | 0.94399 |
+
+### What can one bit per dimension tell us?
+
+The cosine distance between the two posts was 0.94399 both before and after rotation. RaBitQ now makes a deliberate approximation. It keeps only the sign of each rotated coordinate. Nearby vectors tend to agree on more signs, so the pattern of signs gives us a quick estimate of similarity.
+
+The codec writes a 1 for a nonnegative coordinate and a 0 for a negative one. For a 384-dimensional vector, those signs take up 48 bytes of the 52-byte code. ClickHouse handles the encoding on insert. Here’s what the first eight coordinates of our reference post look like using the same illustrative rotation.
+
+```sql
+WITH (SELECT vec FROM hackernews WHERE id = 14598136) AS x,
+     randomHadamardTransform(
+         randomHadamardTransform(
+             randomHadamardTransform(x, 1), 2
+         ), 3
+     ) AS o
+SELECT arrayMap(v -> round(v, 3), arraySlice(o, 1, 8))    AS v,
+       arrayMap(v -> toUInt8(v >= 0), arraySlice(o, 1, 8)) AS sign,
+       round(L2Norm(o) / L1Norm(o), 4)                     AS factor;
+```
+
+**First eight coordinates and their encoded bits**
+
+| Coordinate | Rotated value | Sign bit |
+| :--- | :--- | :--- |
+| 1 | 0.065 | 1 |
+| 2 | 0.012 | 1 |
+| 3 | 0.033 | 1 |
+| 4 | -0.059 | 0 |
+| 5 | -0.057 | 0 |
+| 6 | 0.002 | 1 |
+| 7 | 0.006 | 1 |
+| 8 | -0.041 | 0 |
+
+The correction factor for all 384 coordinates was 0.0635.
+
+Another advantage of a codec like `rabitq` is that calculating similarity becomes cheaper, as the floating-point multiplication per dimension gives way to SIMD-friendly bit counting ([`popcount`](https://en.wikipedia.org/wiki/Hamming_weight)).
+
+## What do you gain from a larger shortlist?
+
+Now let’s ask for 100 neighbors. How many of the true nearest neighbors do we recover by checking 500 candidates instead of 100?
+
+If a post misses the shortlist, rescoring never sees its original vector. Increasing `vector_search_index_fetch_multiplier` gives more posts a chance to reach that second stage. For a top-100 search, ×1 asks for 100 candidates and ×5 asks for 500. We tried both settings on 300,000 Hacker News posts and on [10 million 768-dimensional image embeddings from LAION](https://clickhouse.com/docs/get-started/sample-datasets/laion5b).
+
+Each timing row covers 30 reference queries run three times after warm-up on one data part per table. Recall@100 is the average share of the true 100 nearest neighbors returned. Each method returned 100 rows per query.
+
+**Hacker News top 100 among 300,000 posts**
+
+| Method | Warm median | Warm p95 | Recall@100 |
+| :--- | :--- | :--- | :--- |
+| Exact scan | 122.0 ms | 129.2 ms | 100% |
+| RaBitQ ×1 | 43.9 ms | 60.3 ms | 68% |
+| RaBitQ ×5 | 152.3 ms | 167.3 ms | 94.87% |
+| RaBitQ ×20 | 159.6 ms | 173.8 ms | 99.93% |
+| HNSW ×1 | 23.9 ms | 32.4 ms | 93.63% |
+| HNSW ×10 with exact rescoring | 125.5 ms | 146.0 ms | 98.83% |
+
+HNSW used a search candidate list of 1,024. At ×10 it reranked up to 1,000 candidates by exact distance.
+
+**LAION top 100 among 10 million images**
+
+| Method | Warm median | Warm p95 | Recall@100 |
+| :--- | :--- | :--- | :--- |
+| Exact scan | 560.3 ms | 572.1 ms | 100.00% |
+| RaBitQ ×1 | 82.4 ms | 87.5 ms | 67.97% |
+| RaBitQ ×5 | 152.3 ms | 160.6 ms | 97.07% |
+
+The LAION tables stored 768-dimensional BFloat16 vectors. The exact baseline uses those same stored vectors.
+
+**Hacker News top 100 among stories with at least 50 points**
+
+| Method | Warm median | Warm p95 | Recall@100 |
+| :--- | :--- | :--- | :--- |
+| Exact scan | 119.9 ms | 128.4 ms | 100% |
+| RaBitQ ×5 | 156.1 ms | 174.2 ms | 99.63% |
+| HNSW ×800, then filter | 501.2 ms | 609.9 ms | 97.1% |
+
+The story filter leaves 2,531 eligible posts. In this separate top-100 comparison, HNSW used a search candidate list of 512 and could request up to 80,000 candidates before filtering.
+
+On Hacker News, the exact scan was faster than RaBitQ ×5 for top 100. On LAION, RaBitQ ×5 was 3.7× faster than exact and recovered 97.07% of the true neighbors.
+
+## What happens when new vectors arrive?
+
+HNSW gave us the fastest Opus lookup. What did that graph cost to maintain as new posts arrived?
+
+We loaded 299,000 posts, inserted another 1,000 as a second data part, then forced ClickHouse to merge the two parts. The table shows the median time for each operation across three trials.
+
+| Method | Insert 299,000 posts | Insert 1,000 more | Merge the two parts |
+| :--- | :--- | :--- | :--- |
+| Plain Float32 | 1.61 s | 22.5 ms | 1.65 s |
+| RaBitQ | 2.32 s | 26.2 ms | 2.04 s |
+| Product | 20.12 s | 1.90 s | 21.03 s |
+| HNSW | 23.56 s | 36.4 ms | 23.54 s |
+
+A 1,000-row insert took 26.2 ms with RaBitQ and 36.4 ms with HNSW. The larger difference came when those parts merged. RaBitQ finished in 2.04 seconds. HNSW took 23.54 seconds to build the graph for the merged part.
+
+[Product quantization](https://doi.org/10.1109/TPAMI.2010.57) trains a codebook for each part. Even the batch of 1,000 posts took 1.90 seconds to insert.
+
+**On-disk storage after merging the 300,000 posts**
+
+| Method | Code or index files | Whole part |
+| :--- | :--- | :--- |
+| Plain Float32 | None | 419.13 MB |
+| RaBitQ | 15.60 MB | 480.99 MB |
+| Product | 14.79 MB | 480.18 MB |
+| HNSW | 204.84 MB | 623.97 MB |
+
+These are median compressed sizes across three trials, in decimal MB. Dedicated files include the code or index and its marks. The Product total also includes its codebook.
+
+To test visibility during ingestion, we started with 288,000 posts and inserted twelve batches of 1,000. We ran an Opus search alongside each insert and probed for the new post immediately after acknowledgment. We continued searching during the merge of the 13 parts.
+
+**Opus search latency while new posts arrived**
+
+| Method | Median during insert | Median during merge | Merge probes | New ID on first check |
+| :--- | :--- | :--- | :--- | :--- |
+| Exact scan | 114.9 ms | 111.0 ms | 7 | 12/12 |
+| RaBitQ ×5 | 33.7 ms | 31.1 ms | 8 | 12/12 |
+| HNSW ×1 | 10.1 ms | 15.1 ms | 97 | 12/12 |
+
+All twelve searches per method overlapped an insert. These are client-observed times. The longer HNSW merge allowed more probes at the same sampling interval.
+
+## Which codec should you start with?
+
+For embeddings like these, start with `rabitq` and a fetch multiplier of 5. Measure recall and latency on representative queries with the filters you expect to use. If recall falls short, raise the multiplier and measure the cost of rescoring more candidates. If a larger shortlist gets too expensive, try a longer code. The table shows the extra storage per 384-dimensional vector and when each codec is worth testing.
+
+| Method | Code bytes | Distance | When to consider it |
+| :--- | :--- | :--- | :--- |
+| `rabitq` | 52 | cosine | Start here. Tune the multiplier against your recall target. |
+| `turboquant` | 100 | cosine | Second bit plane. Compare the extra scan bytes with the recall gain. |
+| `int8` | 388 | cosine, L2 | High recall at ×5 on these datasets. Check that the latency fits your workload. |
+| `prefix` | depends on prefix length | cosine, L2 | For [Matryoshka-trained embeddings](https://www.sbert.net/examples/sentence_transformer/training/matryoshka/README.html). Test whether a short prefix is enough. |
+| `product` | depends on sub-vector count | cosine, L2 | Cost for codebook training at insert and merge. Worth it when the search gain is validated. |
+
+With `LIMIT 100` and a fetch multiplier of 5, each codec gets the same 500-candidate target. The following tables use the same 30 references and three warm runs per reference as the shortlist comparison.
+
+**Hacker News codec comparison at ×5**
+
+| Codec | Code per row | Warm median | Warm p95 | Recall@100 |
+| :--- | :--- | :--- | :--- | :--- |
+| RaBitQ | 52 B | 152.3 ms | 167.3 ms | 94.87% |
+| TurboQuant | 100 B | 159.0 ms | 172.7 ms | 97.90% |
+| int8 | 388 B | 182.7 ms | 199.8 ms | 97.93% |
+| Product | 48 B | 158.2 ms | 173.0 ms | 97.37% |
+| Prefix, int8 (96) | 100 B | 156.2 ms | 166.7 ms | 81.53% |
+
+The Product encoding also required a 393,241-byte compressed codebook for this part. The prefix test used the first 96 of the 384 MiniLM coordinates with Int8 quantization.
+
+**LAION codec comparison at ×5**
+
+| Codec | Warm median | Warm p95 | Recall@100 |
+| :--- | :--- | :--- | :--- |
+| RaBitQ | 152.3 ms | 160.6 ms | 97.07% |
+| TurboQuant | 209.3 ms | 220.2 ms | 98.00% |
+| int8 | 604.7 ms | 618.3 ms | 100.00% |
+| Product | 249.3 ms | 256.0 ms | 99.67% |
+
+## When the next post arrives
+
+For “Opus 1.2 Released,” ClickHouse scanned 52-byte RaBitQ codes, rescored up to 50 full embeddings, and found the same ten posts as the exact scan. The warm query took 52 ms with RaBitQ and 9.5 ms with HNSW. For that lookup, the graph was faster.
+
+But a Hacker News feed keeps growing between searches. In our live test, both methods found the newly inserted post on the first check after each of twelve inserts. The difference showed up in the work ClickHouse did as the table grew. In the two-part merge test, the merge took 23.54 seconds with HNSW and 2.04 seconds with RaBitQ.
+
+That’s when a quantized scan is worth considering. If scanning compact codes meets your latency and recall targets while new data is arriving, you can serve similarity search directly from the same MergeTree table you use for analytics. When the next post lands, its search code is already there.
+
+HNSW and RaBitQ are just two of the many ways to perform vector search in ClickHouse. We’ve also briefly touched on [QBit](https://clickhouse.com/blog/qbit-vector-search) earlier in this post, and there’s more to explore.
+
+Curious how these different approaches compare?
+
+Alexey Milovidov built [embeddings.info](https://embeddings.info/), an interactive, ClickHouse-powered playground where you can explore millions of image embeddings and experiment with different vector search techniques.
+
+![Embeddings Explorer showing the nearest matches for a white cat among millions of photos](https://clickhouse.com/uploads/embeddings_explorer_cats_abe08e4c5d.png)
+
+Pick an image, find its nearest neighbors, and experiment with different quantization methods, bit precisions, and numbers of dimensions. You can see how each choice affects both search speed and the quality of the results.
+
+We’ll take a closer look at the different vector search options in ClickHouse, their trade-offs, and when to use each in a future post.
+
+In the meantime, [have fun finding similar cats](https://embeddings.info/#corpus=photos&ds=siglip2&mode=thumbs&proj=UMAP+3D&z=0&x=2147483648&y=2147483648&md5=16dbca1accca4e8a3c63569a69efaba7&type=Int8&rot=rotated&bits=2&dims=384). 🐱
+
+---
+
+## Announcing Observability Apps in beta: build around the way your team works
+Published: 2026-12-16T17:37:29+00:00
+URL: https://clickhouse.com/blog/announcing-observability-apps-in-beta
+
+---
+title: "Announcing Observability Apps in beta: build around the way your team works"
+date: "2026-12-16T17:37:29.369Z"
+author: "Alex Fedotyev"
+category: "Product"
+excerpt: "Observability Apps is now in beta, letting teams build custom investigations over live telemetry and business data, then inspect, refine, share, and manage those applications as code."
+---
+
+# Announcing Observability Apps in beta: build around the way your team works
+
+Following [last month's beta launch of ClickHouse Observability](https://clickhouse.com/blog/announcing-clickhouse-observability), our fully managed observability offering, we're bringing **Observability Apps out of private preview and into beta**.
+
+Apps lets you build rich, interactive observability experiences around the way your team works. Describe the workflow you need, and Apps creates an application over live data, with custom visualizations, controls, and connected views. Powered by SQL, these applications can combine telemetry with business context to help you investigate failures and understand their impact.
+
+> Try it yourself: sign up for [ClickHouse Observability](https://clickhouse.com/observability), send some data, and start building the observability experience you’ve always wanted. Our [documentation](https://clickhouse.com/docs/clickstack/observability/features/apps/overview) walks you through getting started.
+
+<iframe width="768" height="432" src="https://www.youtube.com/embed/t9su9WEJn-0?si=Ecm2D5BQsJrpFa9H" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+
+## Don't be limited by a vendor's roadmap {#dont_be_limited_by_a_vendors_roadmap}
+
+We don't think a vendor can anticipate every observability workflow. Conversely, most users can't be expected to build an entire product themselves, nor should they want to. We think established core workflows, shaped by careful product design and experience with the most common tasks, [still have considerable value](https://clickhouse.com/blog/vibe-coding-whats-the-point-of-software).
+
+In an agentic world, we believe our role is to [provide well-designed core workflows](https://clickhouse.com/blog/is-it-over-for-generic-observability-uis), investigation APIs, and reusable components, while making it easy for users to extend and customize the experience.
+
+Apps aim to do this: teams can build on these foundations, benefiting from our investment in reliable common operations while creating workflows around their own systems and questions.
+
+Consider a feature flag rollout. An engineer needs to understand what changed, which services show a regression, and which errors explain it. Assembling dashboards for rollout activity, service health, and errors is possible, but keeping the flag, comparison groups, and time window aligned across those views takes work. A vendor-built workflow may never quite match how your team evaluates a rollout.
+
+With Apps, the flag becomes the starting point:
+
+> "Show our feature flags and when they changed. Compare request rates, errors, and latency between enabled and disabled traffic, then let me explore the services and traces behind any regression."
+
+Selecting a flag reveals its history and performance comparisons. Selecting a service filters the charts and error details together, preserving context as the engineer drills into logs and traces.
+
+[Interactive demo](https://capture.navattic.com/cmxj2w608001v09k20brqgg5a)
+
+Your team controls how the investigation fits together and can adapt it as questions change, without waiting for a roadmap decision.
+
+## Bring business context into the investigation for true understanding {#bring_business_context_into_the_investigation_for_true_understanding}
+
+ClickHouse is a full analytical database, so the same database holding telemetry can also hold customer profiles, transactions, and other business data. ClickHouse SQL lets Apps join these datasets directly, connecting technical failures to business impact without requiring the agent to try and stitch together results from separate stores each with their own query languages and scaling requirements.
+
+Our checkout health application shows what this enables:
+
+> "Build a checkout health application for support and technical support. Show where customers encounter failures, join their profiles to understand their history and tier, and help the team decide who to contact and why. Let users investigate recurring problems down to the underlying traces and logs."
+
+The app opens with checkout success rates and a funnel showing drop-offs and failures. Selecting a stage reveals affected customers, including repeated failures alongside membership tier and purchasing history. Support can distinguish unsuccessful checkouts from undelivered confirmations and review suggested discounts and outreach messages.
+
+Technical support can follow those problems into a breakdown by pod, version, or dependency, then inspect the underlying traces and logs.
+
+[Interactive demo](https://capture.navattic.com/cmxhrsdqy006g08jp1t50bffn)
+
+Both teams work from the same evidence, with the business context to decide who needs attention and the technical detail to investigate why.
+
+> “When we started using ClickStack, before that we were just building dashboards. It was difficult to find the data we wanted to show, and creating dashboards made it very hard to build the drill-down we needed. If you’re searching for a problem, you can show a graph just fine, but digging into what the problem actually is has always been the challenge. That’s where I see apps being really powerful. You can create a nice-looking dashboard, but you can also build the drill-down and analytics part. One of our colleagues tried building this in our previous tool with several dashboards and never got it to work. When he tried it as an app, it just worked in several minutes, with full drill-down. He got more insight than he’d ever had before, because it worked out of the box, and that was really powerful for us.”
+>
+> — Terje Torkelsen
+
+## Turn investigations into applications {#turn_investigations_into_applications}
+
+An application can also be the output of an investigation. Once an agent has explored a problem, it has context about the relevant data, comparisons, and queries. Through MCP, you can ask it to use that context to build an App your colleagues can explore.
+
+For example, after investigating a checkout regression:
+
+> "Turn this investigation into an app. Show the affected services, compare their behavior before and after the rollout, and let my team explore the requests supporting your findings."
+
+Colleagues can change the time range, examine another service, or follow the evidence into individual traces. That gives them a way to test the findings and pursue questions the original investigation didn't cover.
+
+This reflects our agentic, MCP-first approach: capabilities available in the UI are always exposed through MCP, giving agents access to the same functionality through a consistent API.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/Observability_Apps_from_investigation_to_app_hd_6acb60e146.mp4" type="video/mp4" />
+</video>
+
+An app might serve a single incident or become a tool the team returns to whenever it evaluates a rollout.
+
+## Inspect, iterate, and version your applications {#inspect_iterate_and_version_your_applications}
+
+We like to think of generated applications as a starting point from which you can iterate. You can inspect the code and SQL, check the results against your own data, and, perhaps more importantly, ask the agent to refine the analysis or interactions.
+
+Apps can use the same APIs that power MCP and other parts of the ClickStack UI, reusing established query logic for common investigation tasks. That gives you a familiar foundation while retaining the flexibility to build custom visualizations and interactions.
+
+[Interactive demo](https://capture.navattic.com/cmxj33zco000408jp6x1dah7v)
+
+Version history also lets you revisit and restore earlier versions when a change doesn't work as intended, then iterate again from that point. This means you can evolve an application as an investigation develops, or provide templates that colleagues can fork and customize, while keeping a familiar version to return to.
+
+## Manage Apps as code {#manage_apps_as_code}
+
+As an application becomes something your team relies on, you may want to manage it through the same processes as your other code. Since releasing as private preview, we’ve added the ability for users to export an App's code, make changes outside the UI, and re-import it. You can also manage Apps through Terraform.
+
+For example, you could build and refine the checkout health app in development, keep its source in Git, and review changes through pull requests. Terraform then lets you promote the application through staging and into production, following the same workflow as your other infrastructure and code.
+
+![](https://clickhouse.com/uploads/observability_apps_dec2026_image3_0c829004cf.png)
+
+This also gives teams a way to build and distribute a library of application templates. A business could provide starting points for common investigations, with queries and business definitions already reviewed, which users can then fork and adapt to their own needs. Each team can customize the experience while starting from work the organization has already invested in.
+
+## Handling access and execution {#handling_access_and_execution}
+
+Giving teams the freedom to generate applications also means setting clear boundaries around what those applications can do. Each App runs in a sandboxed browser iframe. Actions such as querying data or opening a trace go through ClickStack, which validates the request before carrying it out.
+
+Queries are read-only and run with the viewing user's database permissions. Sharing an App doesn't grant someone its creator's access: colleagues can query only the data their own permissions allow. We describe these execution boundaries in more detail in our [original Apps announcement](https://clickhouse.com/blog/observability-ui-is-dead-whats-next#giving-generated-apps-freedom-within-boundaries).
+
+Access to Apps currently distinguishes between viewing and creating or editing applications. More granular controls over who can access individual Apps are planned for general availability.
+
+## What's next {#whats_next}
+
+As we work toward general availability, we're focusing on more granular access controls for individual Apps and tighter integration with the rest of ClickStack. That includes paths from alerts into applications, alongside more opportunities to reuse our panels and visualization components.
+
+We're also exploring how Apps and dashboards should work together: when each is the right starting point, whether Apps should appear within dashboards, and which dashboard components would be useful inside Apps. These are open design questions, and we'd like beta users to help shape the answers through the workflows they build and the gaps they encounter.
+
+## Tips for building your first App {#tips_for_building_your_first_app}
+
+Getting used to Apps can take a little while, especially when you're used to working within a fixed set of screens. If you're unsure where to start, there are a few suggested prompts beneath the main prompt bar. Select **Apps guide & ideas,** and it will build a personalized guide application based on your available data, with suggestions for Apps your team could use in the form of reusable prompts.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/observability_apps_dec2026_image4_5d51672ff1.mp4" type="video/mp4" />
+</video>
+
+We've found that a little more detail in your prompt goes a long way. Describe who will use the application, the questions they need to answer, and what they should be able to explore. Useful comparisons, filters, and what happens when someone selects a service or error are all worth including.
+
+You don't have to work all of that out upfront. We've also added a lightweight plan mode: start with a shorter prompt, and it will help expand your idea into something you can review and edit before building.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/Lightweight_plan_mode_hd_6c4397098f.mp4" type="video/mp4" />
+</video>
+
+As ever, treat the first App as a starting point. Try it on your data, inspect the queries and results, and request changes as you discover what works. You can keep refining it through conversation and return to an earlier version whenever you need to.
+
+## Have some fun with it {#have_some_fun_with_it}
+
+There's also room to have a little fun while building the observability experience you've always wanted. We've included a few experiments below, from a Mario-inspired App to a snowy scene and a Spotify Wrapped-style view of our data. They show some of the flexibility of Apps and might give you a few ideas of your own.
+
+<video autoplay="1" muted="1" loop="1" controls="1">
+  <source src="https://clickhouse.com/uploads/observability_apps_dec2026_image5_199279a1eb.mp4" type="video/mp4" />
+</video>
+
+Try [ClickHouse Observability](https://clickhouse.com/observability), send some data, and see what you can build. Our [documentation](https://clickhouse.com/docs/clickstack/observability/features/apps/overview) will help you get started.
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?intent=o11y&loc=blog-cta-3426-get-started-today-sign-up&utm_blogctaid=3426)
+
+---
 
 ---
 
@@ -176,6 +823,131 @@ You can test AutoPR on a single repeatable workload and check the effect directl
 - Create a settings profile with the four AutoPR settings and assign it to a user that runs recurring analytical queries.
 - Check `system.query_log` for `ProfileEvents['AutoParallelReplicasApplied']` and compare query latencies against single-replica runs using `SETTINGS enable_parallel_replicas = 0`.
 
+
+---
+
+## How SpotOn moved restaurant reporting from Postgres to ClickHouse Cloud for sub-second load times
+Published: 2026-12-16T00:00:00+00:00
+URL: https://clickhouse.com/blog/spoton-restaurant-reporting-postgres-to-clickhouse-cloud
+
+---
+title: "How SpotOn moved restaurant reporting from Postgres to ClickHouse Cloud for sub-second load times"
+date: "2026-12-17T01:10:06.913Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "SpotOn moved restaurant reporting from a 27 TB Postgres database to ClickHouse Cloud with ClickPipes, bringing report load times to 169 ms at P50 and 739 ms at P95."
+---
+
+# How SpotOn moved restaurant reporting from Postgres to ClickHouse Cloud for sub-second load times
+
+## Summary
+
+- SpotOn uses ClickHouse Cloud to power real-time reporting for restaurants, covering everything from payroll and tips to sales performance and P&L analysis.
+- After their Postgres database grew to 27 TB and some reports stopped loading altogether, the team moved reporting over using ClickPipes.
+- Reports now load in 169 ms at P50 and 739 ms at P95, and SpotOn has since built new capabilities like customer data APIs, data observability, and agentic search.
+
+It's the end of a busy dinner shift, and a server is wiping down their last table. Before they head home, they want to know exactly what they made that night. As Aaron Rank puts it, "I need to know how much credit card tips I get, how much cash tips I get, and I need to know that right now because I want to get out of here."
+
+Aaron is a staff engineer at [SpotOn](https://www.spoton.com/), a restaurant technology and financial services company that helps operators of all sizes, from small mom-and-pop shops to large multi-location groups, run more profitable businesses. Its cloud-based platform covers point of sale (POS), online ordering and reservations, labor management, AI-powered P&L analysis, and more.
+
+Reporting is core to SpotOn's offering, and one of the main reasons restaurants choose it. In addition to tracking tips, teams use it to run payroll and accounting, monitor sales and menu performance, and understand what landed in their bank account and why. All of it runs in real time. "It's not like a PM going, 'Hey, can you make it fast?'" Aaron says. "We actually have users who are like, 'I need to do this so I can get on with my day.'"
+
+We caught up with Aaron and senior engineering manager Kris Schultz to hear how SpotOn moved its reporting off an overloaded Postgres database and onto ClickHouse Cloud, how the move brought report load times under a second, and what the team has built since.
+
+## Postgres at its breaking point to meet SLAs
+
+SpotOn's reporting originally ran on Postgres on Amazon RDS. The database held up well, to a point. Postgres eventually ballooned to 27 TB, though Aaron notes the problems started well before it reached that size. SpotOn's SLA called for 95% of reports to load in under five seconds. Across 150 or so reports, most loaded within that window, but a long tail didn't. "Some reports were very difficult to manage," Aaron says. "We had them, but they would take too long to load"
+
+Merchants noticed and began voicing their concerns to support. "You would hear it from customers and that's something we knew we needed to fix immediately," Aaron says.
+
+There was also a heavy operational burden. "The amount of knowledge we had to have about Postgres to keep it running, the auto vacuuming and all this stuff," Aaron adds. "We needed to solve this and give our customers a better experience."
+
+## Migrating to ClickHouse Cloud
+
+Aaron had a little experience with ClickHouse. After some research, he concluded it could replace their previous solution with something close to a lift and shift. He put together a POC in about a week and presented it to leadership. SpotOn's CTO, Mark Walz, told him, "Okay, let's go."
+
+From the beginning, SpotOn opted for [ClickHouse Cloud](https://clickhouse.com/cloud) over self-hosting. As Kris notes, the reporting team was made up of traditional back-end and full-stack engineers, and there was "no one with data engineering or data operations experience to run a system like that."
+
+"Even managing that RDS instance was too much," Aaron adds. "Now put in ClickHouse, and you've got ZooKeeper at the time and all of these things... absolutely not."
+
+The team knew ClickHouse could do the job, but they still had to find a way to get 27 TB out of Postgres and into it. As Aaron puts it, "That was step one of, can we even do this?"
+
+As luck would have it, [ClickHouse had just acquired PeerDB](https://clickhouse.com/blog/clickhouse-acquires-peerdb-to-boost-real-time-analytics-with-postgres-cdc-integration), which became foundational for [ClickPipes](https://clickhouse.com/docs/integrations/clickpipes/home). They began chatting with Sai Srirampur (former co-founder of PeerDB and who now leads [ClickHouse Managed Postgres](https://clickhouse.com/cloud/postgres)). "He was super helpful from the get-go, and very excited because of the size of the data," Aaron says. To make it work, Sai and the ClickHouse team had to innovate. "It took a couple weeks, but we got there together," he adds.
+
+For Aaron, who had spent his first year at SpotOn fighting Postgres, getting the data across was a big moment. "It was like, there's a light at the end of the tunnel," he says. "ClickPipes and ClickHouse will always have a special place for me, because they really stepped in and helped us when we needed it."
+
+## Unifying the data foundation for 2 POS products
+
+Meanwhile, the team had a second challenge to solve. SpotOn runs two point-of-sale (POS) products. Restaurant POS is the longer-lived product, built to handle "anything from a quick-serve bakery to a very complicated Michelin star restaurant," Aaron says, and it can even be adapted for retail. Express is newer and more streamlined. Having two products meant two database schemas, two sources of data, and one team responsible for reporting on both.
+
+"The idea was to unify these two so we can have one set of reports," he says. "It doesn't matter which POS system you use, you'll get your reports, because the POS systems report from the same ClickHouse platform, regardless of where it comes from."
+
+The team built a new unified schema around a one-big-table approach. "We have an order and just take anything that's aligned with that and put it in a table," Aaron explains, noting that they use ClickHouse [arrays](https://clickhouse.com/docs/sql-reference/data-types/array) and [tuples](https://clickhouse.com/docs/sql-reference/data-types/tuple) to model the data.
+
+For Restaurant POS, the legacy product, point-of-sale data originates in MongoDB, flows through a message bus, and is transformed and written into Postgres. From there, [ClickPipes](https://clickhouse.com/cloud/clickpipes) syncs it into ClickHouse, which handles all the reads. As a result, Postgres shrank from 27 TB to a few terabytes and no longer needs a read replica. "It's a queue now," Aaron says. "Data gets in and then out. It's just really simplified operationally."
+
+## Improved merchant CSAT, sub-second reports, with far more data
+
+Before the move, SpotOn's target was a P95 report load time of under five seconds. With ClickHouse, P95 is 739 milliseconds, and P50 is 169 milliseconds. "I'm a big fan of ClickHouse because of the performance," Aaron says. "I don't like slow things."
+
+He's still pushing for faster. "I'm constantly optimizing," he says. "It's also awesome because the faster you make your queries, the cheaper it gets. You use fewer resources. It's just better."
+
+Express saw a similar boost after moving reporting off Snowflake. There, it was very expensive to run for around 100 customers, with queries taking tens of seconds, if they finished at all. On ClickHouse, report times dropped to a second. "It was one of those things where I was like, I can't believe it was costing this much less and getting these results," Aaron says.
+
+Today, ClickHouse holds far more data than Postgres ever did. Years of data exist in both the old fact and dimension tables replicated from Postgres and the new unified model, and there are around 10 more data sources alongside them. Still, Aaron estimates that the total compressed footprint in ClickHouse is smaller than the 27 TB Postgres held for a single source.
+
+Merchant sentiment has also changed for the better. "We no longer receive any complaints about performance. Customers have called out the improved stability, responsiveness, and the ability to query over wider ranges of data," Kris says. Most CSAT feedback, he notes, is about new reports customers would like to see. "We've certainly seen a shift away from 'reporting is not working' to request-enhancement type of feedback. We get to focus on adding value for the customer."
+
+## Making sure every order adds up
+
+ClickHouse also made it possible to check that the data is accurate, which Aaron calls "really important" since merchants rely on it to pay staff and reconcile deposits.
+
+SpotOn runs continuous data observability queries through Metaplane, checking that the math holds from gross sales through each calculation step down to the payment amount. "We have an order that has items, it has payments, and each of these has an amount on them," Aaron says. "They all need to match."
+
+On Postgres, that check would have meant a giant join across 70 fact and dimension tables. "It would never work," he says. "It wasn't even something we could think about doing."
+
+Against the unified model in ClickHouse, the checks take around seven seconds. They run constantly, including on every release to SpotOn's ETL pipelines. Because both products feed into it, the team gets accuracy measurements for each one separately.
+
+Kris says the checks give the team "much better and clearer direction to where bugs are at," so they get resolved faster. When SpotOn rolled out refund handling for Restaurant POS, the checks surfaced edge-case inconsistencies in a small fraction of orders, which the team fixed by revising the transformer and reprocessing the data.
+
+In another recent case, a POS release stopped populating a field the reporting pipeline depends on. "Our data observability identified, hey, this summation isn't working properly," Kris says. "We looked at it, we see, okay, we're not getting this data anymore." They immediately escalated the issue to the upstream team that owned the field.
+
+> "We're monitoring things and spotting problems as soon as they happen, and that is only because ClickHouse can support that." - Kris Schultz, Sr. Engineering Manager, SpotOn
+
+## Building new AI applications with ClickHouse
+
+With reporting stable, the team has shifted from fighting Postgres to expanding the platform's capabilities. One of the first things they built was a set of APIs that give merchants direct access to their data. "Everybody wants their own data," Aaron says.
+
+Building the APIs, he notes, was never the hard part. The challenge was having a backend that could handle merchants pulling all their order data every day while reports ran against it. "With ClickHouse, that's okay," he says. "With Postgres, we just didn't have the capacity."
+
+The team is also building out ClickHouse for agentic search in the merchant dashboard. Scrapers gather and index help content and generate embeddings, which ClickHouse stores and ranks by similarity. If a merchant asks how to change a menu, for example, the dashboard returns the top articles that explain it. This will replace what Aaron calls "kind of a fuzzy match" across text.
+
+They're also currently building [SpotOn Assistant Manager](https://www.spoton.com/blog/spoton-assistant-manager-ai-agent/), a conversational agent that lets merchants ask questions about their data (e.g. labor, best-selling items) without navigating to the right report and filtering it, using Cube as a semantic layer on top of ClickHouse. "It's definitely an improvement for them to be able to just get the answer and then move on," Kris says.
+
+![spoton-sam-answers.jpeg](https://clickhouse.com/uploads/spoton_sam_answers_bd867df396.jpeg)
+
+Internally, nearly all of SpotOn's engineers and most of its product team connect their AI tools to ClickHouse through the [ClickHouse MCP server](https://github.com/clickhouse/mcp-clickhouse). "That was a very big unlock," Aaron says. "It used to be kind of copy-paste, but now it's, 'Hey, just go check this table.' Our development velocity really, really increased with use of the MCP."
+
+For example, when Kris was triaging orders that came out wrong, he used the accuracy metrics to pull a list of orders with similar problems. Then he asked a coding agent to compare the raw data, the transformation, and the unified model table, and tell him what was wrong and how to fix it.
+
+> "We can use a coding agent plus ClickHouse MCP to investigate the underlying data, help to pinpoint issues, and get them resolved. We're developing so much faster than before." - Kris Schultz, Sr. Engineering Manager, SpotOn
+
+## A database that gets out of the way
+
+Looking ahead, the team is excited about retiring the legacy Postgres setup and its 150 reports, now that they've built equivalents on their ClickHouse platform. "We will very much be happy when we can finally tear that thing down," Aaron says.
+
+For all the performance and scalability ClickHouse has delivered, what Aaron appreciates is how little attention it demands. "I really like ClickHouse," he says, "but for the team, for the most part, it just gets out of the way and lets us build products. Whatever we need to do, it can do it, and we can just get on with our day."
+
+
+---
+
+## Get started today
+
+Interested in seeing how ClickHouse works on your data? Get started with ClickHouse Cloud in minutes and receive $300 in free credits.
+
+[Sign up](https://console.clickhouse.cloud/signUp?loc=blog-cta-3434-get-started-today-sign-up&utm_blogctaid=3434)
+
+---
 
 ---
 
@@ -715,6 +1487,147 @@ Interested in seeing how ClickHouse Managed Postgres works on your data? Get sta
 [Sign up](https://console.clickhouse.cloud/signUp?intent=pg&loc=blog-cta-3388-get-started-with-clickhouse-managed-postgres-today-sign-up&utm_blogctaid=3388)
 
 ---
+
+---
+
+## How Sentry Transformed Detection Engineering While Saving $36,000 Annually with ClickHouse Security
+Published: 2026-12-15T00:00:00+00:00
+URL: https://clickhouse.com/blog/sentry-detection-engineering-clickhouse-security
+
+---
+title: "How Sentry Transformed Detection Engineering While Saving $36,000 Annually with ClickHouse Security"
+date: "2026-12-16T18:00:43.322Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Through transparent partnership, Sentry transformed their detection engineering approach while achieving significant cost savings."
+---
+
+# How Sentry Transformed Detection Engineering While Saving $36,000 Annually with ClickHouse Security
+
+[Sentry](https://sentry.io/) is a powerhouse in application error monitoring, serving developers worldwide with their source-available SaaS platform. With nearly 400 employees and growing fast, Geoff Goldsmith, a Senior Security Engineer, was responsible for managing the entire detection and response operation while juggling bug bounty triage, core product fixes, and countless other security responsibilities.
+
+"We needed to be able to ramp up our detection engineering, with limited headcount and few hours in the day," Geoff explains.
+
+## The design relationship that started everything {#the_design_relationship_that_started_everything}
+
+Sentry's journey with ClickHouse Security began long before they became a customer. For an entire year, Geoff served as a crucial design partner to the RunReveal team when they were just three people building their vision of a better SIEM.
+
+This early relationship gave him unique insight into ClickHouse Security's approach to solving security problems and their genuine commitment to listening to experienced detection engineers like himself.
+
+The transparency was unlike anything he'd experienced. "The amount of transparency with ClickHouse Security is the highest I've had with any vendor," he notes.
+
+## The cost problem that forced a decision {#the_cost_problem_that_forced_a_decision}
+
+Sentry was already using a competing SIEM that was covering their needs. "It was all Python, really programmatic, and gave you a lot of control," said Geoff.
+
+But ClickHouse Security was able to cover Sentry's needs more affordably, all while acting as a partner that understood the realities of a modern security team. It wasn't about spending less—but spending smart. For a security team at a rapidly growing company, getting that budget back meant more resources for everything else they want to accomplish.
+
+The decision wasn't just about finding a cheaper alternative; it was about finding a partner who understood the reality of modern security teams and could help them do more with less.
+
+## Immediate cost-saving from filtered log ingest {#immediate_cost_saving_from_filtered_log_ingest}
+
+The ROI of migrating to ClickHouse Security became apparent almost immediately. Shortly after implementation, ClickHouse Security's team flagged that Sentry was ingesting massive amounts of unnecessary GCP logs.
+
+"[The ClickHouse Security team] highlighted a particular log type being ingested. Immediately I wanted to know why we are generating and delivering so many logs downstream?" Geoff recalls.
+
+This conversation sparked a deeper investigation that revealed a configuration problem Sentry didn't even know they had. Within a week, Geoff had identified the root cause and eliminated 97% of the wasteful logging upstream.
+
+The financial impact of reducing this logging was immediate: roughly $100 in daily savings, translating to tens of thousands of dollars saved per year and significantly on the ingestion quota for ClickHouse Security.
+
+This moment also demonstrates the difference in vendor philosophy: While traditional SIEM providers benefit from higher data volumes, ClickHouse Security's success is tied to customer success, creating incentive alignment that is rare in the security vendor landscape.
+
+## Building a sustainable detection program {#building_a_sustainable_detection_program}
+
+Beyond immediate cost savings, ClickHouse Security enabled Sentry to build a more sustainable approach to detection engineering. The platform became their primary logging source for all security data.
+
+The architecture improvements were subtle but meaningful. Geoff particularly notes that ClickHouse Security's simpler infrastructure eliminates complexity that adds up over time.
+
+## Partnership that drives product innovation {#partnership_that_drives_product_innovation}
+
+The relationship between Sentry and ClickHouse Security demonstrates how customer feedback can drive meaningful product improvements when vendors are genuinely committed to listening.
+
+"We made a lot of product recommendations that were implemented pretty rapidly, and still are implemented rapidly," Geoff explains. This isn't about feature requests disappearing into a backlog; it's about experienced security practitioners directly influencing product development for the better.
+
+This feedback loop created tangible improvements that directly addressed Sentry's operational needs. Geoff wanted deeper visibility into how their ClickHouse Security Pipelines were performing—were they dropping the right data? How effective were the configurations?
+
+"After chatting about this with the ClickHouse Security team, ClickHouse Security implemented Pipeline Metrics," Geoff explains. Now he and his team have complete, quantifiable performance metrics for their pipelines, giving them the operational transparency that's critical for a security team managing rapidly growing data.
+
+## Expanding security coverage with confidence {#expanding_security_coverage_with_confidence}
+
+As Sentry's security program matures, ClickHouse Security provides the foundation for expansion without the traditional scaling fears. "It's our main logging source now for all security logging and is going to expand more with time," Geoff notes.
+
+The team's goals are "coverage-oriented," focusing on building comprehensive detection across their environment rather than worrying about whether their SIEM can handle the growth or whether costs will spiral out of control.
+
+This confidence comes from having a partner who proactively helps optimize costs rather than benefiting from inefficiency.
+
+## Results that matter {#results_that_matter}
+
+ClickHouse Security delivered transformative value for Sentry, generating considerable annual savings through cost optimization while simultaneously improving their security posture. The platform's simplified infrastructure and code-first approach provided crucial operational efficiency gains that scale with limited headcount—essential for fast-growing companies facing traditional SIEM scaling challenges.
+
+Beyond typical vendor relationships, Sentry gained direct influence on ClickHouse Security's product roadmap through transparent collaboration, ensuring the platform evolved to meet their specific needs.
+
+For security leaders at high-growth companies, Sentry's experience demonstrates how the right vendor partnership transforms operational constraints into competitive advantages, delivering immediate financial benefits while creating a scalable path forward for expanding security requirements.
+
+
+---
+
+## Building Security from Scratch: How Temporal Scaled Their Security Program with ClickHouse Security
+Published: 2026-12-15T00:00:00+00:00
+URL: https://clickhouse.com/blog/temporal-scaled-security-program-clickhouse-security
+
+---
+title: "Building Security from Scratch: How Temporal Scaled Their Security Program with ClickHouse Security"
+date: "2026-12-16T17:48:55.925Z"
+author: "ClickHouse"
+category: "User stories"
+excerpt: "Through developer-friendly tools and code-first detection engineering, Temporal scaled their security program from scratch without traditional SIEM constraints."
+---
+
+# Building Security from Scratch: How Temporal Scaled Their Security Program with ClickHouse Security
+
+[Temporal](https://temporal.io/) is a cloud SaaS provider specializing in durable execution, offering nearly bulletproof code execution for distributed systems. With nearly 400 employees and customers who demand the highest levels of privacy and reliability, the company needed an enterprise-grade security program that could match their technical sophistication.
+
+When Dave Green joined Temporal as their Threat Detection and Response Lead, he faced a daunting task: Build a comprehensive security program from absolute scratch. "We didn't have anything," Dave explains. "No SIEM, no EDR anywhere."
+
+The existing security posture was minimal; CloudTrail logs sat in S3 buckets, and when anyone needed to investigate something, the team relied on ad hoc queries in Athena. With no data schemas or common frameworks, Dave knew they needed a more systematic approach to security monitoring.
+
+Temporal's privacy-sensitive and reliability-focused customers also expected a mature security program that could demonstrate real capabilities and scale with the organization.
+
+## The traditional SIEM dilemma
+As Dave evaluated traditional SIEM solutions, he quickly discovered why building from scratch seemed so appealing to many companies. The economics and technical inflexibility of a traditional SIEM simply didn't work for a growing company like Temporal.
+
+"If you had a Splunk, it was going to be extremely expensive to begin ingesting logs at the rate we were generating them," he explains.
+
+The vendor lock-in problem was equally concerning. Most traditional SIEM providers use proprietary indexing and backend technologies that make migration nearly impossible once you've committed. "When you pick a SIEM provider because of the way they handle their indexing and the backend technology, that's kind of who you're locked into," Dave says.
+
+Adding to the complexity, Temporal's unique cloud architecture presented additional challenges. The company uses just-in-time provisioning across its cloud infrastructure services, ensuring permanent credentials like IAM users and their associated long-lived access keys don't exist. Taking advantage of a centralized location to issue credentials makes this simple to implement; however, constant cycles of provisioning/de-provisioning makes detections more difficult because human user principals are constantly changing.
+
+This architecture means that most out-of-the-box detection rules simply don't apply to Temporal's environment, requiring extensive customization that traditional SIEMs don't handle well.
+
+ClickHouse Security's modern approach to data flexibility meant that Temporal wouldn't need to rebuild their architecture to fit a vendor's expectations. "The ability to just take data from me in any format that I want" was crucial for a company with such a unique cloud posture.
+
+## Implementation and immediate benefits
+Implementing ClickHouse Security paid dividends immediately. ClickHouse Security provides default schemas and transforms out of the box, crucially allowing pipelining without penalties. "I have the option to transform and add to that right out of the box, as opposed to me having to do pipelining work and transforms on my own beforehand." This stands in stark contrast to traditional SIEMs where non-standard data transformation can be challenging, manual, and less searchable.
+
+The developer-friendly approach also proved valuable for team building. By using standard SQL instead of proprietary query languages, Dave helped build a team that required broad technical skills rather than expensive SIEM certifications.
+
+One of the most unexpected benefits has been ClickHouse Security's impact beyond the security team. The centralized logging infrastructure now serves multiple purposes across the organization.
+
+"Sometimes we get asked to assist in incidents that come from infrastructure teams," Dave explains. "Being able to provide access to the CloudTrail or equivalent GCP logs in a way that they can query or help assist in solving whatever their problems are is super useful."
+
+This cross-team value has created cultural changes as well. "It's really nice when people come and ask us about infrastructure changes," Dave notes. "It's a lot more visible that people are watching," which has encouraged more proactive security thinking across engineering teams.
+
+## Scaling with confidence
+As Temporal has grown, ClickHouse Security has evolved alongside them. "Right now, [ClickHouse Security] is shipping more features than we have the people to operationalize," Dave says as a good problem for his team to have. The regular bug fixes and feature releases demonstrate ClickHouse Security's commitment to continuous improvement.
+
+Recent additions like the open API specification and CLI tools have made integration even easier. "It's much more developer friendly now so that I can get things in front of people faster," Dave notes.
+
+## Looking forward
+Temporal's security team has ambitious plans for leveraging their ClickHouse Security foundation. They're exploring machine learning-based detections, deeper integration with Temporal's own workflow orchestration platform, and expanding their custom detection library.
+
+"We really want to get a much larger corpus of custom detections out," Dave explains. "High fidelity, low noise rules" that take advantage of their comprehensive data collection.
+
+Ultimately, for companies looking to build serious security programs without the traditional constraints of vendor lock-in and prohibitive costs, Temporal's journey demonstrates how the right partnership can transform security from a compliance checkbox into a strategic advantage.
 
 ---
 

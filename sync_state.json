@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-16T16:46:52.381459Z",
+  "last_sync": "2026-12-17T12:31:05.020801Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6492,9 +6492,39 @@
       "pub_date": "2026-12-16T15:55:48+00:00",
       "file_path": "blogs/2026-12-16-automatic-parallel-replicas-are-ga-faster-heavy.md",
       "processed_at": "2026-12-16T16:46:52.305882Z"
+    },
+    "https://clickhouse.com/blog/vector-search-without-a-vector-index-quantized-codecs-in-clickhouse": {
+      "title": "Vector search without a vector index: quantized codecs in ClickHouse",
+      "pub_date": "2026-12-17T10:40:34+00:00",
+      "file_path": "blogs/2026-12-17-vector-search-without-a-vector-index-quantized.md",
+      "processed_at": "2026-12-17T12:31:04.151227Z"
+    },
+    "https://clickhouse.com/blog/spoton-restaurant-reporting-postgres-to-clickhouse-cloud": {
+      "title": "How SpotOn moved restaurant reporting from Postgres to ClickHouse Cloud for sub-second load times",
+      "pub_date": "2026-12-16T00:00:00+00:00",
+      "file_path": "blogs/2026-12-16-how-spoton-moved-restaurant-reporting-from.md",
+      "processed_at": "2026-12-17T12:31:04.319438Z"
+    },
+    "https://clickhouse.com/blog/announcing-observability-apps-in-beta": {
+      "title": "Announcing Observability Apps in beta: build around the way your team works",
+      "pub_date": "2026-12-16T17:37:29+00:00",
+      "file_path": "blogs/2026-12-16-announcing-observability-apps-in-beta-build.md",
+      "processed_at": "2026-12-17T12:31:04.497723Z"
+    },
+    "https://clickhouse.com/blog/sentry-detection-engineering-clickhouse-security": {
+      "title": "How Sentry Transformed Detection Engineering While Saving $36,000 Annually with ClickHouse Security",
+      "pub_date": "2026-12-15T00:00:00+00:00",
+      "file_path": "blogs/2026-12-15-how-sentry-transformed-detection-engineering.md",
+      "processed_at": "2026-12-17T12:31:04.683918Z"
+    },
+    "https://clickhouse.com/blog/temporal-scaled-security-program-clickhouse-security": {
+      "title": "Building Security from Scratch: How Temporal Scaled Their Security Program with ClickHouse Security",
+      "pub_date": "2026-12-15T00:00:00+00:00",
+      "file_path": "blogs/2026-12-15-building-security-from-scratch-how-temporal.md",
+      "processed_at": "2026-12-17T12:31:04.905187Z"
     }
   },
-  "total_blogs": 1082,
+  "total_blogs": 1087,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
