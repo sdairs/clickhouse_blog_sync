@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-17T12:31:05.020801Z",
+  "last_sync": "2026-12-18T12:06:10.439341Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6522,9 +6522,21 @@
       "pub_date": "2026-12-15T00:00:00+00:00",
       "file_path": "blogs/2026-12-15-building-security-from-scratch-how-temporal.md",
       "processed_at": "2026-12-17T12:31:04.905187Z"
+    },
+    "https://clickhouse.com/blog/202612-newsletter": {
+      "title": "December 2026 Newsletter",
+      "pub_date": "2026-12-18T10:06:45+00:00",
+      "file_path": "blogs/2026-12-18-december-2026-newsletter.md",
+      "processed_at": "2026-12-18T12:06:10.188954Z"
+    },
+    "https://clickhouse.com/blog/introducing-jolt-for-postgres-managed-disks": {
+      "title": "Introducing Jolt for Postgres Managed Disks",
+      "pub_date": "2026-12-17T21:24:13+00:00",
+      "file_path": "blogs/2026-12-17-introducing-jolt-for-postgres-managed-disks.md",
+      "processed_at": "2026-12-18T12:06:10.364084Z"
     }
   },
-  "total_blogs": 1087,
+  "total_blogs": 1089,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
