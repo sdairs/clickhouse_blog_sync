@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-21T14:27:42.925440Z",
+  "last_sync": "2026-12-22T13:36:43.316743Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6540,9 +6540,15 @@
       "pub_date": "2026-12-17T00:00:00+00:00",
       "file_path": "blogs/2026-12-17-building-headless-ai-sre-agents-with-clickstack.md",
       "processed_at": "2026-12-19T11:35:26.426377Z"
+    },
+    "https://clickhouse.com/blog/chmig-migrating-the-unmigrateable": {
+      "title": "chmig: Migrating the unmigrateable",
+      "pub_date": "2026-12-21T16:10:56+00:00",
+      "file_path": "blogs/2026-12-21-chmig-migrating-the-unmigrateable.md",
+      "processed_at": "2026-12-22T13:36:43.202153Z"
     }
   },
-  "total_blogs": 1090,
+  "total_blogs": 1091,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
