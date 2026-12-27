@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-26T12:33:29.662782Z",
+  "last_sync": "2026-12-27T12:45:54.613101Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6558,9 +6558,15 @@
       "pub_date": "2026-12-16T00:00:00+00:00",
       "file_path": "blogs/2026-12-16-sterling-labs-gives-anyone-a-hedge-fund-s-toolkit.md",
       "processed_at": "2026-12-24T13:23:11.916215Z"
+    },
+    "https://clickhouse.com/blog/alexey-favorite-features-2026": {
+      "title": "Alexey's favorite features of 2026",
+      "pub_date": "2026-12-28T00:00:00+00:00",
+      "file_path": "blogs/2026-12-28-alexey-s-favorite-features-of-2026.md",
+      "processed_at": "2026-12-27T12:45:54.455696Z"
     }
   },
-  "total_blogs": 1093,
+  "total_blogs": 1094,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
