@@ -1,5 +1,5 @@
 {
-  "last_sync": "2026-12-30T13:45:57.287302Z",
+  "last_sync": "2026-12-31T13:58:32.614106Z",
   "processed_blogs": {
     "https://clickhouse.com/blog/clickhouse-raises-400-million-series-d-acquires-langfuse-launches-postgres": {
       "title": "ClickHouse raises $400M Series D led by Dragoneer to accelerate expansion across analytics and AI infrastructure",
@@ -6576,9 +6576,21 @@
       "pub_date": "2026-12-28T18:42:51+00:00",
       "file_path": "blogs/2026-12-28-inside-wallistener-open-sourcing-and-technical.md",
       "processed_at": "2026-12-29T14:39:19.845689Z"
+    },
+    "https://clickhouse.com/blog/clickhouse-releases-in-numbers-2026": {
+      "title": "ClickHouse releases in numbers: 2026",
+      "pub_date": "2026-12-31T04:37:41+00:00",
+      "file_path": "blogs/2026-12-31-clickhouse-releases-in-numbers-2026.md",
+      "processed_at": "2026-12-31T13:58:32.330874Z"
+    },
+    "https://clickhouse.com/blog/a-database-written-in-blood": {
+      "title": "A database written in blood",
+      "pub_date": "2026-12-30T17:27:24+00:00",
+      "file_path": "blogs/2026-12-30-a-database-written-in-blood.md",
+      "processed_at": "2026-12-31T13:58:32.492154Z"
     }
   },
-  "total_blogs": 1096,
+  "total_blogs": 1098,
   "failed_blogs": [
     {
       "url": "https://clickhouse.com/jp/blog/clickhouse-gcp-japan-availability",
